@@ -121,7 +121,7 @@ internal class BoldStyleSpan(style: Int = Typeface.BOLD) : StyleSpan(style) {
             val targetWeight = if (baseWeight >= 600) 900 else (baseWeight + 300).coerceIn(700, 900)
             paint.typeface = Typeface.create(baseTf, targetWeight, wantItalic)
         } else {
-            val wantStyle = baseTf.style or style
+            val wantStyle = if (wantItalic) Typeface.BOLD_ITALIC else Typeface.BOLD
             paint.typeface = Typeface.create(baseTf, wantStyle)
         }
         paint.isFakeBoldText = true

@@ -84,11 +84,8 @@ class GetSearchResults(private val searchAPI: JournalSearchAPI) {
     }
 
     suspend operator fun invoke(searchTerm: String): Result = try {
-      //  val results = searchAPI.getResults2(searchTerm)
-      val results = searchAPI.generateResults()
-
+        val results = searchAPI.generateResults()
         Result.Success(results = results)
-
     } catch (e: IOException) {
         Result.Error
     }

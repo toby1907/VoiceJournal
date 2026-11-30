@@ -158,7 +158,6 @@ fun StickyHeader(
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-@RequiresApi(Build.VERSION_CODES.N)
 @Composable
 fun NoteList(
     journals: List<VoiceJournal>,
