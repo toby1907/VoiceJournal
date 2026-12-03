@@ -4,10 +4,12 @@ import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.voicejournal.bible.data.BibleBookmark
 import com.example.voicejournal.bible.data.BibleHighlightColor
@@ -323,5 +325,117 @@ class BibleModuleFlowTest {
         } finally {
             helper.close()
         }
+    }
+
+    @Test
+    fun formatSelectedBibleVerses_buildsCompactRangesAndCleanShareText() {
+        assertEquals("16", formatVerseNumbersCompact(listOf(16)))
+        assertEquals("16-18", formatVerseNumbersCompact(listOf(18, 16, 17)))
+        assertEquals("3-4, 16, 18", formatVerseNumbersCompact(listOf(18, 3, 16, 4)))
+        assertEquals("John 3:16-18", formatSelectedBibleReference("John", 3, listOf(16, 17, 18)))
+
+        val single = formatSelectedBibleVersesForShare(
+            bookName = "John",
+            chapter = 3,
+            translationId = "WEB",
+            verses = listOf(BibleVerse("WEB", 43, 3, 16, "For God so loved the world."))
+        )
+        assertEquals("\"For God so loved the world.\"\n— John 3:16 (WEB)", single)
+
+        val multi = formatSelectedBibleVersesForShare(
+            bookName = "John",
+            chapter = 3,
+            translationId = "WEB",
+            verses = listOf(
+                BibleVerse("WEB", 43, 3, 17, "For God didn't send his Son to judge."),
+                BibleVerse("WEB", 43, 3, 16, "For God so loved the world.")
+            )
+        )
+        assertEquals(
+            "16 For God so loved the world.\n17 For God didn't send his Son to judge.\n— John 3:16-17 (WEB)",
+            multi
+        )
+    }
+
+    @Test
+    fun bibleReader_longPressEntersMultiVerseSelection_supportsCopyAndShare() {
+        val johnBook = BibleBookCatalog.getById(43)!!
+        val verses = listOf(
+            BibleVerse("WEB", 43, 3, 1, "Now there was a man of the Pharisees named Nicodemus."),
+            BibleVerse("WEB", 43, 3, 2, "He came to him by night."),
+            BibleVerse("WEB", 43, 3, 3, "Jesus answered him, “Most certainly, I tell you.”"),
+            BibleVerse("WEB", 43, 3, 4, "Nicodemus said to him, “How can a man be born when he is old?”")
+        )
+        var copiedRef: String? = null
+        var copiedText: String? = null
+        var sharedRef: String? = null
+        var sharedText: String? = null
+
+        composeRule.setContent {
+            MaterialTheme {
+                BibleReaderContent(
+                    state = BibleReaderUiState(
+                        book = johnBook,
+                        chapter = 3,
+                        primaryTranslationId = "WEB",
+                        splitTranslationId = "KJV",
+                        primaryVerses = verses,
+                        isLoading = false
+                    ),
+                    translations = listOf(
+                        BibleTranslation("WEB", "English (WEB)", "WEB", "English", "World English Bible")
+                    ),
+                    onBack = {},
+                    onPreviousChapter = {},
+                    onNextChapter = {},
+                    onSelectChapter = {},
+                    onToggleVerse = {},
+                    onToggleSplitScreen = {},
+                    onSelectPrimaryTranslation = {},
+                    onSelectSplitTranslation = {},
+                    onSaveBookmark = { _, _, _ -> },
+                    onOpenBookmarks = {},
+                    onOpenSearch = {},
+                    onCopyVerses = { ref, text ->
+                        copiedRef = ref
+                        copiedText = text
+                    },
+                    onShareVerses = { ref, text ->
+                        sharedRef = ref
+                        sharedText = text
+                    }
+                )
+            }
+        }
+
+        // Long-press verse 1 -> enters selection mode
+        composeRule.onNodeWithTag("bible_verse_1").performTouchInput { longClick() }
+        composeRule.onNodeWithTag("bible_selection_top_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("bible_selection_action_bar").assertIsDisplayed()
+        composeRule.onNodeWithText("John 3:1").assertIsDisplayed()
+
+        // Tap verses 2 and 4 to multi-select -> "John 3:1-2, 4"
+        composeRule.onNodeWithTag("bible_verse_2").performClick()
+        composeRule.onNodeWithTag("bible_verse_4").performClick()
+        composeRule.onNodeWithText("John 3:1-2, 4").assertIsDisplayed()
+
+        // Tap Copy -> copies formatted passage and exits selection mode
+        composeRule.onNodeWithTag("bible_selection_copy_button").performClick()
+        assertEquals("John 3:1-2, 4", copiedRef)
+        assertTrue(copiedText.orEmpty().contains("1 Now there was a man"))
+        assertTrue(copiedText.orEmpty().contains("2 He came to him by night."))
+        assertTrue(copiedText.orEmpty().contains("4 Nicodemus said to him"))
+        assertTrue(copiedText.orEmpty().endsWith("— John 3:1-2, 4 (WEB)"))
+        composeRule.onNodeWithTag("bible_selection_action_bar").assertDoesNotExist()
+
+        // Long-press verse 3 -> tap Share -> shares single verse cleanly and exits selection mode
+        composeRule.onNodeWithTag("bible_verse_3").performTouchInput { longClick() }
+        composeRule.onNodeWithTag("bible_selection_share_button").performClick()
+        assertEquals("John 3:3", sharedRef)
+        assertEquals(
+            "\"Jesus answered him, “Most certainly, I tell you.”\"\n— John 3:3 (WEB)",
+            sharedText
+        )
+        composeRule.onNodeWithTag("bible_selection_action_bar").assertDoesNotExist()
     }
 }

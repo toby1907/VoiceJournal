@@ -1,8 +1,15 @@
 package com.example.voicejournal.bible.ui
 
+import android.content.Context
+import android.content.Intent
+import android.view.inputmethod.InputMethodManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,10 +41,13 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,6 +64,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -63,15 +75,18 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import android.content.Context
-import android.view.inputmethod.InputMethodManager
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -80,6 +95,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,6 +104,7 @@ import androidx.navigation.NavController
 import com.example.voicejournal.bible.data.BibleBookmark
 import com.example.voicejournal.bible.data.BibleHighlightColor
 import com.example.voicejournal.bible.data.BibleTranslation
+import kotlinx.coroutines.launch
 import com.example.voicejournal.bible.data.BibleVerse
 import com.example.voicejournal.bible.domain.BibleBookCatalog
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -161,10 +178,26 @@ fun BibleReaderContent(
     onSelectSplitTranslation: (String) -> Unit,
     onSaveBookmark: (BibleVerse, BibleHighlightColor, String) -> Unit,
     onOpenBookmarks: () -> Unit,
-    onOpenSearch: () -> Unit
+    onOpenSearch: () -> Unit,
+    onCopyVerses: ((referenceLabel: String, formattedText: String) -> Unit)? = null,
+    onShareVerses: ((referenceLabel: String, formattedText: String) -> Unit)? = null
 ) {
     var showChaptersSheet by remember { mutableStateOf(false) }
     var showAddBookmarkSheet by remember { mutableStateOf(false) }
+    var selectedVerseNumbers by remember(state.book.id, state.chapter) { mutableStateOf<Set<Int>>(emptySet()) }
+    var selectionTranslationId by remember(state.book.id, state.chapter) { mutableStateOf<String?>(null) }
+
+    val isSelectionMode = selectedVerseNumbers.isNotEmpty()
+    val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
+    val hapticFeedback = LocalHapticFeedback.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    BackHandler(enabled = isSelectionMode) {
+        selectedVerseNumbers = emptySet()
+        selectionTranslationId = null
+    }
 
     val effectiveTranslations = remember(translations) {
         if (translations.isNotEmpty()) translations
@@ -204,12 +237,114 @@ fun BibleReaderContent(
             }
     }
 
-    val bookmarkTargetVerse: BibleVerse? = remember(state.selectedVerse, state.primaryVerses) {
-        val selected = state.selectedVerse
-        if (selected != null) {
-            state.primaryVerses.firstOrNull { it.verse == selected }
+    val activeSelectionTranslation = selectionTranslationId ?: state.primaryTranslationId
+    val selectedVerses: List<BibleVerse> = remember(
+        selectedVerseNumbers,
+        activeSelectionTranslation,
+        state.primaryVerses,
+        state.splitVerses,
+        state.splitTranslationId
+    ) {
+        if (selectedVerseNumbers.isEmpty()) return@remember emptyList()
+        val sourceList = if (activeSelectionTranslation == state.splitTranslationId && state.splitVerses.isNotEmpty()) {
+            state.splitVerses
         } else {
-            state.primaryVerses.firstOrNull()
+            state.primaryVerses
+        }
+        sourceList
+            .filter { it.verse in selectedVerseNumbers }
+            .sortedBy { it.verse }
+    }
+
+    val selectedReferenceLabel = remember(state.book.name, state.chapter, selectedVerses) {
+        formatSelectedBibleReference(
+            bookName = state.book.name,
+            chapter = state.chapter,
+            verseNumbers = selectedVerses.map { it.verse }
+        )
+    }
+
+    fun clearSelection() {
+        selectedVerseNumbers = emptySet()
+        selectionTranslationId = null
+    }
+
+    fun handleVerseLongPress(verse: BibleVerse) {
+        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+        selectionTranslationId = verse.translationId
+        selectedVerseNumbers = selectedVerseNumbers + verse.verse
+    }
+
+    fun handleVerseTap(verse: BibleVerse) {
+        if (isSelectionMode) {
+            val updated = if (verse.verse in selectedVerseNumbers) {
+                selectedVerseNumbers - verse.verse
+            } else {
+                selectedVerseNumbers + verse.verse
+            }
+            selectedVerseNumbers = updated
+            if (updated.isEmpty()) {
+                selectionTranslationId = null
+            }
+        } else {
+            onToggleVerse(verse.verse)
+        }
+    }
+
+    fun performCopySelected() {
+        if (selectedVerses.isEmpty()) return
+        val formatted = formatSelectedBibleVersesForShare(
+            bookName = state.book.name,
+            chapter = state.chapter,
+            translationId = activeSelectionTranslation,
+            verses = selectedVerses
+        )
+        val refLabel = selectedReferenceLabel
+        if (onCopyVerses != null) {
+            onCopyVerses(refLabel, formatted)
+        } else {
+            clipboardManager.setText(AnnotatedString(formatted))
+        }
+        clearSelection()
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar("Copied $refLabel")
+        }
+    }
+
+    fun performShareSelected() {
+        if (selectedVerses.isEmpty()) return
+        val formatted = formatSelectedBibleVersesForShare(
+            bookName = state.book.name,
+            chapter = state.chapter,
+            translationId = activeSelectionTranslation,
+            verses = selectedVerses
+        )
+        val refLabel = selectedReferenceLabel
+        clearSelection()
+        if (onShareVerses != null) {
+            onShareVerses(refLabel, formatted)
+        } else {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, refLabel)
+                putExtra(Intent.EXTRA_TEXT, formatted)
+            }
+            runCatching {
+                context.startActivity(Intent.createChooser(sendIntent, "Share $refLabel"))
+            }.onFailure {
+                scope.launch {
+                    snackbarHostState.showSnackbar("Unable to open share sheet")
+                }
+            }
+        }
+    }
+
+    val bookmarkTargetVerse: BibleVerse? = remember(selectedVerses, state.selectedVerse, state.primaryVerses) {
+        when {
+            selectedVerses.isNotEmpty() -> selectedVerses.first()
+            state.selectedVerse != null -> state.primaryVerses.firstOrNull { it.verse == state.selectedVerse }
+            else -> state.primaryVerses.firstOrNull()
         }
     }
 
@@ -219,76 +354,150 @@ fun BibleReaderContent(
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = BibleTheme.Background,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             BibleTopBarContainer {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.testTag("bible_reader_back")
+                if (isSelectionMode) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .padding(horizontal = 8.dp)
+                            .testTag("bible_selection_top_bar"),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = BibleTheme.PrimaryUmber
-                        )
-                    }
+                        IconButton(
+                            onClick = { clearSelection() },
+                            modifier = Modifier.testTag("bible_selection_close")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Cancel selection",
+                                tint = BibleTheme.PrimaryUmber
+                            )
+                        }
 
-                    if (state.isSplitScreen) {
-                        Text(
-                            text = "Parallel Reading",
+                        Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(start = 4.dp)
-                                .testTag("bible_parallel_title"),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                color = BibleTheme.PrimaryUmber
+                                .padding(horizontal = 4.dp)
+                        ) {
+                            Text(
+                                text = selectedReferenceLabel,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = BibleTheme.PrimaryUmber
+                                ),
+                                modifier = Modifier.testTag("bible_selection_title")
                             )
-                        )
-                    } else {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
+                            Text(
+                                text = if (selectedVerses.size == 1) {
+                                    "1 verse selected · Tap more to add"
+                                } else {
+                                    "${selectedVerses.size} verses selected"
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = BibleTheme.TextSecondary
+                                )
+                            )
+                        }
 
-                    // Split-screen toggle button matching DetailScreen.png & SplitScreenReading.png
-                    Surface(
-                        onClick = onToggleSplitScreen,
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (state.isSplitScreen) BibleTheme.PrimaryUmber else Color.Transparent,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .testTag("bible_split_toggle")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        IconButton(
+                            onClick = { performCopySelected() },
+                            modifier = Modifier.testTag("bible_selection_copy_top")
+                        ) {
                             Icon(
-                                imageVector = Icons.Outlined.ViewAgenda,
-                                contentDescription = "Toggle Parallel Reading",
-                                tint = if (state.isSplitScreen) Color.White else BibleTheme.PrimaryUmber,
-                                modifier = Modifier.size(22.dp)
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = "Copy verses",
+                                tint = BibleTheme.PrimaryUmber
+                            )
+                        }
+
+                        IconButton(
+                            onClick = { performShareSelected() },
+                            modifier = Modifier.testTag("bible_selection_share_top")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = "Share verses",
+                                tint = BibleTheme.PrimaryUmber
                             )
                         }
                     }
-
-                    Spacer(modifier = Modifier.width(4.dp))
-
-                    IconButton(
-                        onClick = {
-                            if (bookmarkTargetVerse != null) {
-                                showAddBookmarkSheet = true
-                            }
-                        },
-                        modifier = Modifier.testTag("bible_add_bookmark_button")
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = "Highlight and Bookmark",
-                            tint = BibleTheme.PrimaryUmber
-                        )
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.testTag("bible_reader_back")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                                tint = BibleTheme.PrimaryUmber
+                            )
+                        }
+
+                        if (state.isSplitScreen) {
+                            Text(
+                                text = "Parallel Reading",
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 4.dp)
+                                    .testTag("bible_parallel_title"),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = BibleTheme.PrimaryUmber
+                                )
+                            )
+                        } else {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+
+                        // Split-screen toggle button matching DetailScreen.png & SplitScreenReading.png
+                        Surface(
+                            onClick = onToggleSplitScreen,
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (state.isSplitScreen) BibleTheme.PrimaryUmber else Color.Transparent,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .testTag("bible_split_toggle")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.ViewAgenda,
+                                    contentDescription = "Toggle Parallel Reading",
+                                    tint = if (state.isSplitScreen) Color.White else BibleTheme.PrimaryUmber,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(4.dp))
+
+                        IconButton(
+                            onClick = {
+                                if (bookmarkTargetVerse != null) {
+                                    showAddBookmarkSheet = true
+                                }
+                            },
+                            modifier = Modifier.testTag("bible_add_bookmark_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Highlight and Bookmark",
+                                tint = BibleTheme.PrimaryUmber
+                            )
+                        }
                     }
                 }
             }
@@ -298,78 +507,176 @@ fun BibleReaderContent(
                 color = BibleTheme.BottomBarBackground,
                 border = BorderStroke(0.5.dp, BibleTheme.DividerColor)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Surface(
-                        onClick = onPreviousChapter,
-                        enabled = hasPrevChapter,
-                        shape = CircleShape,
-                        color = if (hasPrevChapter) BibleTheme.SoftPeach else BibleTheme.MutedCream,
+                if (isSelectionMode) {
+                    Row(
                         modifier = Modifier
-                            .size(40.dp)
-                            .testTag("bible_prev_chapter")
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .testTag("bible_selection_action_bar"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                contentDescription = "Previous chapter",
-                                tint = if (hasPrevChapter) BibleTheme.PrimaryUmber else BibleTheme.TextMuted
-                            )
-                        }
-                    }
-
-                    Surface(
-                        onClick = { showChaptersSheet = !showChaptersSheet },
-                        shape = RoundedCornerShape(999.dp),
-                        color = BibleTheme.SoftPeach,
-                        modifier = Modifier.testTag("bible_chapter_picker_pill")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Surface(
+                            onClick = { performCopySelected() },
+                            shape = RoundedCornerShape(14.dp),
+                            color = BibleTheme.SoftPeach,
+                            border = BorderStroke(1.dp, BibleTheme.WarmBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("bible_selection_copy_button")
                         ) {
-                            Text(
-                                text = "${state.book.name} ${state.chapter}",
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = BibleTheme.PrimaryUmber
+                            Row(
+                                modifier = Modifier.padding(vertical = 11.dp, horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ContentCopy,
+                                    contentDescription = "Copy",
+                                    tint = BibleTheme.PrimaryUmber,
+                                    modifier = Modifier.size(18.dp)
                                 )
-                            )
-                            Icon(
-                                imageVector = if (showChaptersSheet) {
-                                    Icons.Default.KeyboardArrowDown
-                                } else {
-                                    Icons.Default.KeyboardArrowUp
-                                },
-                                contentDescription = "Choose chapter",
-                                tint = BibleTheme.PrimaryUmber,
-                                modifier = Modifier.size(18.dp)
-                            )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Copy",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = BibleTheme.PrimaryUmber
+                                    )
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = { performShareSelected() },
+                            shape = RoundedCornerShape(14.dp),
+                            color = BibleTheme.PrimaryUmber,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("bible_selection_share_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 11.dp, horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = "Share",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Share",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White
+                                    )
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = {
+                                if (bookmarkTargetVerse != null) {
+                                    showAddBookmarkSheet = true
+                                    clearSelection()
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = BibleTheme.MutedCream,
+                            border = BorderStroke(1.dp, BibleTheme.WarmBorder),
+                            modifier = Modifier.testTag("bible_selection_bookmark_button")
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 11.dp, horizontal = 14.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.BookmarkAdd,
+                                    contentDescription = "Bookmark",
+                                    tint = BibleTheme.PrimaryUmber,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
-
-                    Surface(
-                        onClick = onNextChapter,
-                        enabled = hasNextChapter,
-                        shape = CircleShape,
-                        color = if (hasNextChapter) BibleTheme.SoftPeach else BibleTheme.MutedCream,
+                } else {
+                    Row(
                         modifier = Modifier
-                            .size(40.dp)
-                            .testTag("bible_next_chapter")
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = "Next chapter",
-                                tint = if (hasNextChapter) BibleTheme.PrimaryUmber else BibleTheme.TextMuted
-                            )
+                        Surface(
+                            onClick = onPreviousChapter,
+                            enabled = hasPrevChapter,
+                            shape = CircleShape,
+                            color = if (hasPrevChapter) BibleTheme.SoftPeach else BibleTheme.MutedCream,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .testTag("bible_prev_chapter")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                    contentDescription = "Previous chapter",
+                                    tint = if (hasPrevChapter) BibleTheme.PrimaryUmber else BibleTheme.TextMuted
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = { showChaptersSheet = !showChaptersSheet },
+                            shape = RoundedCornerShape(999.dp),
+                            color = BibleTheme.SoftPeach,
+                            modifier = Modifier.testTag("bible_chapter_picker_pill")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "${state.book.name} ${state.chapter}",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = BibleTheme.PrimaryUmber
+                                    )
+                                )
+                                Icon(
+                                    imageVector = if (showChaptersSheet) {
+                                        Icons.Default.KeyboardArrowDown
+                                    } else {
+                                        Icons.Default.KeyboardArrowUp
+                                    },
+                                    contentDescription = "Choose chapter",
+                                    tint = BibleTheme.PrimaryUmber,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = onNextChapter,
+                            enabled = hasNextChapter,
+                            shape = CircleShape,
+                            color = if (hasNextChapter) BibleTheme.SoftPeach else BibleTheme.MutedCream,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .testTag("bible_next_chapter")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = "Next chapter",
+                                    tint = if (hasNextChapter) BibleTheme.PrimaryUmber else BibleTheme.TextMuted
+                                )
+                            }
                         }
                     }
                 }
@@ -419,11 +726,13 @@ fun BibleReaderContent(
                             translations = effectiveTranslations,
                             verses = state.primaryVerses,
                             highlightedRange = state.highlightedRange,
+                            selectedVerses = if (activeSelectionTranslation == state.primaryTranslationId) selectedVerseNumbers else emptySet(),
                             chapterBookmarks = chapterBookmarks,
                             fontScale = fontScale,
                             listState = primaryListState,
                             onSelectTranslation = onSelectPrimaryTranslation,
-                            onVerseClick = onToggleVerse,
+                            onVerseClick = { handleVerseTap(it) },
+                            onVerseLongClick = { handleVerseLongPress(it) },
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
@@ -454,11 +763,13 @@ fun BibleReaderContent(
                             translations = effectiveTranslations,
                             verses = state.splitVerses,
                             highlightedRange = state.highlightedRange,
+                            selectedVerses = if (activeSelectionTranslation == state.splitTranslationId) selectedVerseNumbers else emptySet(),
                             chapterBookmarks = chapterBookmarks,
                             fontScale = fontScale,
                             listState = splitListState,
                             onSelectTranslation = onSelectSplitTranslation,
-                            onVerseClick = onToggleVerse,
+                            onVerseClick = { handleVerseTap(it) },
+                            onVerseLongClick = { handleVerseLongPress(it) },
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
@@ -505,13 +816,16 @@ fun BibleReaderContent(
                             key = { "${it.translationId}_${it.verse}" }
                         ) { verse ->
                             val isHighlighted = state.highlightedRange?.contains(verse.verse) == true
+                            val isMultiSelected = verse.verse in selectedVerseNumbers
                             val savedBookmark = chapterBookmarks[verse.verse]
                             BibleVerseRow(
                                 verse = verse,
                                 isHighlighted = isHighlighted,
+                                isSelectedForAction = isMultiSelected,
                                 savedHighlightColor = savedBookmark?.highlightColor,
                                 fontScale = fontScale,
-                                onClick = { onToggleVerse(verse.verse) },
+                                onClick = { handleVerseTap(verse) },
+                                onLongClick = { handleVerseLongPress(verse) },
                                 modifier = Modifier.testTag("bible_verse_${verse.verse}")
                             )
                         }
@@ -658,11 +972,13 @@ private fun ParallelTranslationPane(
     translations: List<BibleTranslation>,
     verses: List<BibleVerse>,
     highlightedRange: IntRange?,
+    selectedVerses: Set<Int>,
     chapterBookmarks: Map<Int, BibleBookmark>,
     fontScale: Float,
     listState: LazyListState,
     onSelectTranslation: (String) -> Unit,
-    onVerseClick: (Int) -> Unit,
+    onVerseClick: (BibleVerse) -> Unit,
+    onVerseLongClick: (BibleVerse) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -738,26 +1054,32 @@ private fun ParallelTranslationPane(
                 key = { "${it.translationId}_${it.verse}" }
             ) { verse ->
                 val isHighlighted = highlightedRange?.contains(verse.verse) == true
+                val isSelected = verse.verse in selectedVerses
                 val savedBookmark = chapterBookmarks[verse.verse]
                 BibleVerseRow(
                     verse = verse,
                     isHighlighted = isHighlighted,
+                    isSelectedForAction = isSelected,
                     savedHighlightColor = savedBookmark?.highlightColor,
                     fontScale = fontScale,
-                    onClick = { onVerseClick(verse.verse) }
+                    onClick = { onVerseClick(verse) },
+                    onLongClick = { onVerseLongClick(verse) }
                 )
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BibleVerseRow(
     verse: BibleVerse,
     isHighlighted: Boolean,
+    isSelectedForAction: Boolean = false,
     savedHighlightColor: BibleHighlightColor?,
     fontScale: Float,
     onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val activeColor = when {
@@ -767,31 +1089,109 @@ private fun BibleVerseRow(
     }
     val palette = activeColor?.let { BibleTheme.highlightPalette(it) }
     val bgColor = when {
+        isSelectedForAction -> BibleTheme.SoftPeach.copy(alpha = 0.85f)
         isHighlighted && palette != null -> palette.quoteFill
         palette != null -> palette.quoteFill.copy(alpha = 0.65f)
         else -> Color.Transparent
     }
+    val shape = RoundedCornerShape(12.dp)
 
     val verseText = remember(verse.verse, verse.text, verse.redLetterSpans, fontScale) {
         buildBibleVerseAnnotatedString(verse = verse, fontScale = fontScale)
     }
 
-    Box(
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(shape)
             .background(bgColor)
-            .clickable(onClick = onClick)
+            .then(
+                if (isSelectedForAction) {
+                    Modifier.border(1.5.dp, BibleTheme.PrimaryUmber, shape)
+                } else {
+                    Modifier
+                }
+            )
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
             .padding(
                 horizontal = if (bgColor != Color.Transparent) 12.dp else 2.dp,
                 vertical = if (bgColor != Color.Transparent) 10.dp else 3.dp
-            )
+            ),
+        verticalAlignment = Alignment.Top
     ) {
         Text(
             text = verseText,
-            lineHeight = (24f * fontScale).sp
+            lineHeight = (24f * fontScale).sp,
+            modifier = Modifier.weight(1f)
         )
+        if (isSelectedForAction) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(BibleTheme.PrimaryUmber),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = "Selected",
+                    tint = Color.White,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+        }
     }
+}
+
+internal fun formatVerseNumbersCompact(verseNumbers: List<Int>): String {
+    val sorted = verseNumbers.distinct().sorted()
+    if (sorted.isEmpty()) return ""
+    val ranges = mutableListOf<String>()
+    var rangeStart = sorted.first()
+    var prev = rangeStart
+    for (i in 1 until sorted.size) {
+        val current = sorted[i]
+        if (current == prev + 1) {
+            prev = current
+        } else {
+            ranges.add(if (rangeStart == prev) "$rangeStart" else "$rangeStart-$prev")
+            rangeStart = current
+            prev = current
+        }
+    }
+    ranges.add(if (rangeStart == prev) "$rangeStart" else "$rangeStart-$prev")
+    return ranges.joinToString(", ")
+}
+
+internal fun formatSelectedBibleReference(
+    bookName: String,
+    chapter: Int,
+    verseNumbers: List<Int>
+): String {
+    val compact = formatVerseNumbersCompact(verseNumbers)
+    return if (compact.isBlank()) "$bookName $chapter" else "$bookName $chapter:$compact"
+}
+
+internal fun formatSelectedBibleVersesForShare(
+    bookName: String,
+    chapter: Int,
+    translationId: String,
+    verses: List<BibleVerse>
+): String {
+    val ordered = verses.sortedBy { it.verse }
+    if (ordered.isEmpty()) return ""
+    val ref = formatSelectedBibleReference(bookName, chapter, ordered.map { it.verse })
+    val body = if (ordered.size == 1) {
+        "\"${ordered.first().text.trim()}\""
+    } else {
+        ordered.joinToString("\n") { "${it.verse} ${it.text.trim()}" }
+    }
+    return "$body\n— $ref ($translationId)"
 }
 
 internal fun buildBibleVerseAnnotatedString(
