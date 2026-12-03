@@ -3,12 +3,15 @@ package com.example.voicejournal.bible.ui
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.voicejournal.bible.data.BibleBookmark
@@ -54,6 +57,10 @@ class BibleModuleFlowTest {
 
             val matt1 = dbHelper.getChapterVerses("WEB", bookId = 40, chapter = 1)
             assertEquals(25, matt1.size)
+
+            assertEquals(22, dbHelper.getChapterVerseCount("WEB", bookId = 8, chapter = 1))
+            assertEquals(23, dbHelper.getChapterVerseCount("WEB", bookId = 8, chapter = 2))
+            assertEquals(23, dbHelper.getChapterVerseCount("KJV", bookId = 8, chapter = 2))
 
             val (searchHits, total) = dbHelper.searchVerses("WEB", "shepherd", BibleSearchScope.OLD_TESTAMENT, limit = 25)
             assertTrue("Expected Old Testament shepherd search hits", total > 20)
@@ -437,5 +444,125 @@ class BibleModuleFlowTest {
             sharedText
         )
         composeRule.onNodeWithTag("bible_selection_action_bar").assertDoesNotExist()
+    }
+
+    @Test
+    fun bibleReader_chaptersSheet_changeBookNavigatesToBooksScreen() {
+        val johnBook = BibleBookCatalog.getById(43)!!
+        val verses = listOf(
+            BibleVerse("WEB", 43, 3, 16, "For God so loved the world.")
+        )
+        var openBooksCalled = false
+
+        composeRule.setContent {
+            MaterialTheme {
+                BibleReaderContent(
+                    state = BibleReaderUiState(
+                        book = johnBook,
+                        chapter = 3,
+                        primaryTranslationId = "WEB",
+                        splitTranslationId = "KJV",
+                        primaryVerses = verses,
+                        isLoading = false
+                    ),
+                    translations = listOf(
+                        BibleTranslation("WEB", "English (WEB)", "WEB", "English", "World English Bible")
+                    ),
+                    onBack = {},
+                    onPreviousChapter = {},
+                    onNextChapter = {},
+                    onSelectChapter = {},
+                    onToggleVerse = {},
+                    onToggleSplitScreen = {},
+                    onSelectPrimaryTranslation = {},
+                    onSelectSplitTranslation = {},
+                    onSaveBookmark = { _, _, _ -> },
+                    onOpenBookmarks = {},
+                    onOpenSearch = {},
+                    onOpenBooks = { openBooksCalled = true }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("bible_chapter_picker_pill").performClick()
+        composeRule.onNodeWithTag("bible_chapters_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("bible_chapters_change_book").assertIsDisplayed()
+        composeRule.onNodeWithTag("bible_chapters_change_book").performClick()
+
+        assertTrue("Expected Change Book button to invoke onOpenBooks", openBooksCalled)
+        composeRule.onNodeWithTag("bible_chapters_sheet").assertDoesNotExist()
+    }
+
+    @Test
+    fun bibleHome_clickingRuthOpensChapterAndVersePicker_supportsTypingAndGridSelection() {
+        var openedBook: BibleBook? = null
+        var openedChapter: Int? = null
+        var openedVerse: Int? = null
+
+        composeRule.setContent {
+            MaterialTheme {
+                BibleHomeContent(
+                    translationShortName = "WEB",
+                    bookmarkCount = 0,
+                    onBookClick = {},
+                    onOpenPassage = { book, chapter, verse ->
+                        openedBook = book
+                        openedChapter = chapter
+                        openedVerse = verse
+                    },
+                    onLoadVerseCount = { _, chapter ->
+                        when (chapter) {
+                            1 -> 22
+                            2 -> 23
+                            3 -> 18
+                            else -> 22
+                        }
+                    },
+                    onOpenBookmarks = {},
+                    onOpenSearch = {},
+                    onOpenLanguages = {}
+                )
+            }
+        }
+
+        // Scroll to Ruth (book ID 8) and tap it -> opens Chapter & Verse picker sheet
+        composeRule.onNodeWithTag("bible_book_list")
+            .performScrollToNode(hasTestTag("bible_book_8"))
+        composeRule.onNodeWithTag("bible_book_8").performClick()
+        composeRule.onNodeWithTag("bible_book_jump_sheet").assertIsDisplayed()
+
+        // Grid flow: tap Chapter 2 -> switches to Verse grid -> tap Verse 12 -> opens Ruth 2:12
+        composeRule.onNodeWithTag("bible_jump_chapter_2").performClick()
+        composeRule.onNodeWithText("Select Verse (Ch. 2)").assertIsDisplayed()
+        composeRule.onNodeWithTag("bible_jump_verse_12").performClick()
+
+        assertEquals(8, openedBook?.id)
+        assertEquals("Ruth", openedBook?.name)
+        assertEquals(2, openedChapter)
+        assertEquals(12, openedVerse)
+        composeRule.onNodeWithTag("bible_book_jump_sheet").assertDoesNotExist()
+
+        // Typing flow: reopen Ruth -> type Chapter 3 and Verse 9 -> tap Open button
+        composeRule.onNodeWithTag("bible_book_8").performClick()
+        composeRule.onNodeWithTag("bible_book_jump_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("bible_jump_chapter_input").performTextReplacement("3")
+        composeRule.onNodeWithTag("bible_jump_verse_input").performTextInput("9")
+        composeRule.onNodeWithText("Open Ruth 3:9").assertIsDisplayed()
+        composeRule.onNodeWithTag("bible_jump_open_button").performClick()
+
+        assertEquals(8, openedBook?.id)
+        assertEquals(3, openedChapter)
+        assertEquals(9, openedVerse)
+        composeRule.onNodeWithTag("bible_book_jump_sheet").assertDoesNotExist()
+
+        // Chapter-only flow: reopen Ruth -> type Chapter 4 with blank verse -> tap Open Ruth 4
+        composeRule.onNodeWithTag("bible_book_8").performClick()
+        composeRule.onNodeWithTag("bible_jump_chapter_input").performTextReplacement("4")
+        composeRule.onNodeWithText("Open Ruth 4").assertIsDisplayed()
+        composeRule.onNodeWithTag("bible_jump_open_button").performClick()
+
+        assertEquals(8, openedBook?.id)
+        assertEquals(4, openedChapter)
+        assertEquals(null, openedVerse)
     }
 }

@@ -48,6 +48,12 @@ class BibleRepository(
         verse: Int
     ): BibleVerse? = offlineDb.getVerse(translationId, bookId, chapter, verse)
 
+    suspend fun getChapterVerseCount(
+        translationId: String,
+        bookId: Int,
+        chapter: Int
+    ): Int = offlineDb.getChapterVerseCount(translationId, bookId, chapter)
+
     suspend fun search(
         translationId: String,
         query: String,

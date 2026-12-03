@@ -145,6 +145,20 @@ class BibleOfflineDatabaseHelper(private val context: Context) {
         }
     }
 
+    suspend fun getChapterVerseCount(
+        translationId: String,
+        bookId: Int,
+        chapter: Int
+    ): Int = withContext(Dispatchers.IO) {
+        val db = getDatabase()
+        db.rawQuery(
+            "SELECT COUNT(*) FROM verses WHERE translation_id = ? AND book_id = ? AND chapter = ?",
+            arrayOf(translationId, bookId.toString(), chapter.toString())
+        ).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getInt(0) else 0
+        }
+    }
+
     suspend fun searchVerses(
         translationId: String,
         query: String,

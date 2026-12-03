@@ -162,6 +162,15 @@ class BibleViewModel @Inject constructor(
         loadChapter(prev.first, prev.second)
     }
 
+    suspend fun getChapterVerseCount(bookId: Int, chapter: Int): Int {
+        return try {
+            val translationId = preferences.value.primaryTranslationId
+            repository.getChapterVerseCount(translationId, bookId, chapter).coerceAtLeast(1)
+        } catch (_: Exception) {
+            30
+        }
+    }
+
     fun toggleVerseSelection(verseNumber: Int) {
         _readerState.update { current ->
             val nextSelected = if (current.selectedVerse == verseNumber) null else verseNumber

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
@@ -157,7 +158,12 @@ fun BibleReaderScreen(
             viewModel.saveBookmark(verse, color, note)
         },
         onOpenBookmarks = { navController.navigate(BibleRoutes.BOOKMARKS) },
-        onOpenSearch = { navController.navigate(BibleRoutes.SEARCH) }
+        onOpenSearch = { navController.navigate(BibleRoutes.SEARCH) },
+        onOpenBooks = {
+            navController.navigate(BibleRoutes.HOME) {
+                launchSingleTop = true
+            }
+        }
     )
 }
 
@@ -179,6 +185,7 @@ fun BibleReaderContent(
     onSaveBookmark: (BibleVerse, BibleHighlightColor, String) -> Unit,
     onOpenBookmarks: () -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenBooks: () -> Unit = {},
     onCopyVerses: ((referenceLabel: String, formattedText: String) -> Unit)? = null,
     onShareVerses: ((referenceLabel: String, formattedText: String) -> Unit)? = null
 ) {
@@ -872,14 +879,51 @@ fun BibleReaderContent(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(
-                                    text = "Chapters · ${state.book.name}",
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        color = BibleTheme.TextPrimary
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Chapters · ${state.book.name}",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            color = BibleTheme.TextPrimary
+                                        )
                                     )
-                                )
-                                Row {
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Surface(
+                                        onClick = {
+                                            showChaptersSheet = false
+                                            onOpenBooks()
+                                        },
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = BibleTheme.SoftPeach,
+                                        border = BorderStroke(1.dp, BibleTheme.WarmBorder),
+                                        modifier = Modifier.testTag("bible_chapters_change_book")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                                contentDescription = "Change Book",
+                                                tint = BibleTheme.PrimaryUmber,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = "Change Book",
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = BibleTheme.PrimaryUmber
+                                                )
+                                            )
+                                        }
+                                    }
                                     IconButton(
                                         onClick = {
                                             showChaptersSheet = false
