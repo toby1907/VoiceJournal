@@ -3001,6 +3001,10 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
                 if (getMaxScrollY() > 0) {
                     parent?.requestDisallowInterceptTouchEvent(true)
                 }
+                if (pendingBibleRef != null) {
+                    // Intercept before super.onTouchEvent so AppCompatEditText never grabs focus or opens the IME
+                    return true
+                }
             }
             MotionEvent.ACTION_MOVE -> {
                 val dy = lastTouchY - event.y
@@ -3008,18 +3012,24 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
                 val maxScroll = getMaxScrollY()
                 if (maxScroll > 0 && (Math.abs(event.y - downY) > touchSlop || isDragging)) {
                     if (!isDragging) {
+                        val wasBibleIntercepted = pendingBibleRef != null
                         isDragging = true
                         pendingBibleRef = null
-                        isPressed = false
-                        cancelLongPress()
-                        val cancelEvent = MotionEvent.obtain(event).apply {
-                            action = MotionEvent.ACTION_CANCEL
+                        if (!wasBibleIntercepted) {
+                            isPressed = false
+                            cancelLongPress()
+                            val cancelEvent = MotionEvent.obtain(event).apply {
+                                action = MotionEvent.ACTION_CANCEL
+                            }
+                            super.onTouchEvent(cancelEvent)
+                            cancelEvent.recycle()
                         }
-                        super.onTouchEvent(cancelEvent)
-                        cancelEvent.recycle()
                     }
                     val newScrollY = (scrollY + dy.toInt()).coerceIn(0, maxScroll)
                     scrollTo(scrollX, newScrollY)
+                    return true
+                }
+                if (pendingBibleRef != null) {
                     return true
                 }
             }
@@ -3036,14 +3046,16 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
                 val isTap = dx <= touchSlop && dy <= touchSlop && dt < 550
 
                 if (isTap) {
-                    // Cleanly terminate super's pending touch state so Editor never resets our selection
-                    isPressed = false
-                    cancelLongPress()
-                    val cancelEvent = MotionEvent.obtain(event).apply {
-                        action = MotionEvent.ACTION_CANCEL
+                    // Cleanly terminate super's pending touch state when super saw ACTION_DOWN
+                    if (savedBible == null) {
+                        isPressed = false
+                        cancelLongPress()
+                        val cancelEvent = MotionEvent.obtain(event).apply {
+                            action = MotionEvent.ACTION_CANCEL
+                        }
+                        super.onTouchEvent(cancelEvent)
+                        cancelEvent.recycle()
                     }
-                    super.onTouchEvent(cancelEvent)
-                    cancelEvent.recycle()
 
                     val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
 
@@ -3051,7 +3063,11 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
                     if (linksClickable && onBibleReferenceClick != null) {
                         val hitBible = findBibleReferenceAt(event.x, event.y) ?: savedBible
                         if (hitBible != null) {
-                            imm?.hideSoftInputFromWindow(windowToken, 0)
+                            clearFocus()
+                            val token = windowToken ?: rootView?.windowToken
+                            if (token != null) {
+                                imm?.hideSoftInputFromWindow(token, 0)
+                            }
                             onBibleReferenceClick?.invoke(hitBible)
                             return true
                         }
@@ -3134,11 +3150,18 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
                     }
                     return true
                 }
+                if (savedBible != null) {
+                    return true
+                }
             }
             MotionEvent.ACTION_CANCEL -> {
+                val wasBibleIntercepted = pendingBibleRef != null
                 pendingBibleRef = null
                 if (isDragging) {
                     isDragging = false
+                    return true
+                }
+                if (wasBibleIntercepted) {
                     return true
                 }
             }

@@ -69,6 +69,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import android.content.Context
+import android.view.inputmethod.InputMethodManager
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -100,8 +105,15 @@ fun BibleReaderScreen(
     val translations by viewModel.translations.collectAsState()
     val bookmarks by viewModel.bookmarks.collectAsState()
     val prefs by viewModel.preferences.collectAsState()
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val localView = LocalView.current
 
     LaunchedEffect(bookId, chapter, startVerse, endVerse) {
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
+        val imm = localView.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(localView.windowToken, 0)
         viewModel.loadChapter(bookId, chapter, startVerse, endVerse)
     }
 

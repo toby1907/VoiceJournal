@@ -163,6 +163,7 @@ class BibleReferenceParserTest {
             move.recycle()
             up.recycle()
         }
+        assertFalse("Tapping a Bible reference must not grab focus or pop up the keyboard", editableView.hasFocus())
         editableView.clearFocus()
         editableView.cancelLongPress()
 

@@ -122,8 +122,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 
 import androidx.compose.ui.platform.LocalContext
-
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import android.content.Context
+import android.view.inputmethod.InputMethodManager
 
 import androidx.compose.ui.res.painterResource
 
@@ -1330,6 +1334,9 @@ fun AddVoiceNoteScreen(
                     ) {
 
                         var editorScrollY by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+                        val editorFocusManager = LocalFocusManager.current
+                        val editorKeyboardController = LocalSoftwareKeyboardController.current
+                        val editorHostView = LocalView.current
 
 
 
@@ -1410,6 +1417,10 @@ fun AddVoiceNoteScreen(
                             },
 
                             onBibleReferenceClick = { bibleRef ->
+                                editorFocusManager.clearFocus(force = true)
+                                editorKeyboardController?.hide()
+                                val imm = editorHostView.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                                imm?.hideSoftInputFromWindow(editorHostView.windowToken, 0)
                                 addVoiceNoteViewModel.saveEditorDraftHtml(state.toHtml())
                                 navController.navigate(
                                     com.example.voicejournal.bible.ui.BibleRoutes.fromReference(bibleRef)
