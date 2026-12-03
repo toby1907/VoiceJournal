@@ -15,6 +15,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.LocalDate
@@ -204,5 +207,56 @@ class MainScreenHomeTest {
         composeRule.onNodeWithText("Your journal awaits").assertIsDisplayed()
         composeRule.onNodeWithText("Create first entry").performClick()
         assertTrue(createClicked)
+    }
+
+    @Test
+    fun bottomNavPanel_switchesToBibleThemeOnBibleClick_andRevertsOnOtherTabClick() {
+        val biblePalette = com.example.voicejournal.ui.main.mainScreen.components.resolveBottomNavPalette(isBibleTab = true)
+        val defaultPalette = com.example.voicejournal.ui.main.mainScreen.components.resolveBottomNavPalette(isBibleTab = false)
+
+        assertEquals(com.example.voicejournal.bible.ui.BibleTheme.BottomBarBackground, biblePalette.containerColor)
+        assertEquals(com.example.voicejournal.bible.ui.BibleTheme.PrimaryUmber, biblePalette.indicatorColor)
+        assertEquals(com.example.voicejournal.bible.ui.BibleTheme.WarmBorder, biblePalette.topDividerColor)
+
+        assertEquals(com.example.voicejournal.ui.theme.Variables.SchemesPrimaryContainer, defaultPalette.containerColor)
+        assertEquals(com.example.voicejournal.ui.theme.Variables.SchemesPrimary, defaultPalette.indicatorColor)
+
+        composeRule.setContent {
+            MaterialTheme {
+                val navController = rememberNavController()
+                androidx.compose.foundation.layout.Column {
+                    NavHost(
+                        navController = navController,
+                        startDestination = "home"
+                    ) {
+                        composable("home") {}
+                        composable("favourite") {}
+                        composable("calendar") {}
+                        composable("media") {}
+                        composable("bible") {}
+                    }
+                    com.example.voicejournal.ui.main.mainScreen.components.BottomNavPanel(navController)
+                }
+            }
+        }
+
+        // Starts on Notes -> default theme
+        composeRule.onNodeWithTag("bottom_nav_default_theme").assertIsDisplayed()
+
+        // Click Bible -> switches to Bible theme
+        composeRule.onNodeWithText("Bible").performClick()
+        composeRule.onNodeWithTag("bottom_nav_bible_theme").assertIsDisplayed()
+
+        // Click Calendar -> reverts back to default theme
+        composeRule.onNodeWithText("Calendar").performClick()
+        composeRule.onNodeWithTag("bottom_nav_default_theme").assertIsDisplayed()
+
+        // Click Bible again -> Bible theme again
+        composeRule.onNodeWithText("Bible").performClick()
+        composeRule.onNodeWithTag("bottom_nav_bible_theme").assertIsDisplayed()
+
+        // Click Notes -> reverts back to default theme
+        composeRule.onNodeWithText("Notes").performClick()
+        composeRule.onNodeWithTag("bottom_nav_default_theme").assertIsDisplayed()
     }
 }

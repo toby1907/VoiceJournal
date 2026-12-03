@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -26,6 +27,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -56,6 +58,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.voicejournal.Data.model.VoiceJournal
 import com.example.voicejournal.R
+import com.example.voicejournal.bible.ui.BibleTheme
 import com.example.voicejournal.ui.main.AddVoiceNote.components.SetStatusBarContentColor
 import com.example.voicejournal.ui.main.calendar.Example8Page
 import com.example.voicejournal.ui.main.favourite.FavouriteScreenMain
@@ -74,7 +77,6 @@ fun MainScreen(
     voiceNoteViewModel: VoiceNoteViewModel,
     snackbarHostState: SnackbarHostState
 ) {
-    SetStatusBarContentColor(false)
     Surface(
         color = Color.Transparent
     ) {
@@ -95,7 +97,11 @@ fun ContentMain(
     val navController2: NavHostController = rememberNavController()
     val subBackStackEntry by navController2.currentBackStackEntryAsState()
     val isBibleTab = subBackStackEntry?.destination?.route == "bible"
-    SetStatusBarContentColor(isBibleTab)
+    SetStatusBarContentColor(
+        darkIcons = isBibleTab,
+        navigationBarColor = if (isBibleTab) BibleTheme.BottomBarBackground else Variables.SchemesPrimaryContainer,
+        darkNavigationBarIcons = true
+    )
 
     val voiceNotes = voiceNoteViewModel.state.value
     val voiceNotesList: List<VoiceJournal> = voiceNotes.notes
@@ -123,13 +129,22 @@ fun ContentMain(
         contentAlignment = Alignment.Center
     ) {
 
-        Image(
-            contentScale = ContentScale.FillBounds,
-            painter = painterResource(id = R.drawable.background),
-            contentDescription = "",
-            modifier = Modifier.matchParentSize()
-        )
+        if (isBibleTab) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(BibleTheme.Background)
+            )
+        } else {
+            Image(
+                contentScale = ContentScale.FillBounds,
+                painter = painterResource(id = R.drawable.background),
+                contentDescription = "",
+                modifier = Modifier.matchParentSize()
+            )
+        }
         Scaffold(modifier = Modifier.imePadding(),
+            contentWindowInsets = if (isBibleTab) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
             topBar = {
                 if (!isBibleTab) {
                     JournalTopAppBar(
@@ -163,7 +178,11 @@ fun ContentMain(
             },
             content = { innerPadding ->
                 NavHost(
-                    modifier = Modifier.padding(innerPadding),
+                    modifier = if (isBibleTab) {
+                        Modifier.padding(bottom = innerPadding.calculateBottomPadding())
+                    } else {
+                        Modifier.padding(innerPadding)
+                    },
                     navController = navController2,
                     startDestination = "home"
                 ) {

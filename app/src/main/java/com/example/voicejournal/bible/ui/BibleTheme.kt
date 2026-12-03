@@ -116,7 +116,11 @@ fun BibleTopBarContainer(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    SetStatusBarContentColor(true)
+    SetStatusBarContentColor(
+        darkIcons = true,
+        navigationBarColor = BibleTheme.BottomBarBackground,
+        darkNavigationBarIcons = true
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
