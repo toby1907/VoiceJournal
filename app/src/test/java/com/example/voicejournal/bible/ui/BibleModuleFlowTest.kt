@@ -11,7 +11,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.voicejournal.bible.data.BibleBookmark
@@ -533,7 +532,7 @@ class BibleModuleFlowTest {
 
         // Grid flow: tap Chapter 2 -> switches to Verse grid -> tap Verse 12 -> opens Ruth 2:12
         composeRule.onNodeWithTag("bible_jump_chapter_2").performClick()
-        composeRule.onNodeWithText("Select Verse (Ch. 2)").assertIsDisplayed()
+        composeRule.onNodeWithText("Verse (Ch. 2)").assertIsDisplayed()
         composeRule.onNodeWithTag("bible_jump_verse_12").performClick()
 
         assertEquals(8, openedBook?.id)
@@ -542,10 +541,10 @@ class BibleModuleFlowTest {
         assertEquals(12, openedVerse)
         composeRule.onNodeWithTag("bible_book_jump_sheet").assertDoesNotExist()
 
-        // Typing flow: reopen Ruth -> type Chapter 3 and Verse 9 -> tap Open button
+        // Typing flow: reopen Ruth -> type Chapter 3 directly (no stale "1" prefix) and Verse 9 -> tap Open button
         composeRule.onNodeWithTag("bible_book_8").performClick()
         composeRule.onNodeWithTag("bible_book_jump_sheet").assertIsDisplayed()
-        composeRule.onNodeWithTag("bible_jump_chapter_input").performTextReplacement("3")
+        composeRule.onNodeWithTag("bible_jump_chapter_input").performTextInput("3")
         composeRule.onNodeWithTag("bible_jump_verse_input").performTextInput("9")
         composeRule.onNodeWithText("Open Ruth 3:9").assertIsDisplayed()
         composeRule.onNodeWithTag("bible_jump_open_button").performClick()
@@ -555,9 +554,10 @@ class BibleModuleFlowTest {
         assertEquals(9, openedVerse)
         composeRule.onNodeWithTag("bible_book_jump_sheet").assertDoesNotExist()
 
-        // Chapter-only flow: reopen Ruth -> type Chapter 4 with blank verse -> tap Open Ruth 4
+        // Out-of-range hint + Chapter-only flow: typing "9" in 4-chapter Ruth shows hint & clamps cleanly to Ch. 4
         composeRule.onNodeWithTag("bible_book_8").performClick()
-        composeRule.onNodeWithTag("bible_jump_chapter_input").performTextReplacement("4")
+        composeRule.onNodeWithTag("bible_jump_chapter_input").performTextInput("9")
+        composeRule.onNodeWithText("Ruth has 4 chapters — jumping to Ch. 4").assertIsDisplayed()
         composeRule.onNodeWithText("Open Ruth 4").assertIsDisplayed()
         composeRule.onNodeWithTag("bible_jump_open_button").performClick()
 

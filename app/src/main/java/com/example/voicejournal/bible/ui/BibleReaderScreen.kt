@@ -4,12 +4,19 @@ import android.content.Context
 import android.content.Intent
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +37,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -201,9 +209,15 @@ fun BibleReaderContent(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    BackHandler(enabled = isSelectionMode) {
-        selectedVerseNumbers = emptySet()
-        selectionTranslationId = null
+    BackHandler(enabled = showChaptersSheet || showAddBookmarkSheet || isSelectionMode) {
+        when {
+            showAddBookmarkSheet -> showAddBookmarkSheet = false
+            showChaptersSheet -> showChaptersSheet = false
+            isSelectionMode -> {
+                selectedVerseNumbers = emptySet()
+                selectionTranslationId = null
+            }
+        }
     }
 
     val effectiveTranslations = remember(translations) {
@@ -840,150 +854,272 @@ fun BibleReaderContent(
                 }
             }
 
-            // Chapters Overlay Sheet matching DetailScreen_-_Chapters.png (keeps bottom chapter bar visible!)
-            if (showChaptersSheet) {
+            // Chapters Overlay Sheet (keeps bottom chapter bar visible!)
+            AnimatedVisibility(
+                visible = showChaptersSheet,
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(160)),
+                modifier = Modifier.fillMaxSize()
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.28f))
-                        .clickable { showChaptersSheet = false }
+                        .background(Color(0xFF1F140A).copy(alpha = 0.42f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { showChaptersSheet = false }
+                        )
+                )
+            }
+
+            AnimatedVisibility(
+                visible = showChaptersSheet,
+                enter = slideInVertically(tween(240)) { it / 2 } + fadeIn(tween(200)),
+                exit = slideOutVertically(tween(200)) { it / 2 } + fadeOut(tween(150)),
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
+                val chapterGridState = rememberLazyGridState()
+                LaunchedEffect(showChaptersSheet, state.book.id, state.chapter) {
+                    if (showChaptersSheet) {
+                        val targetIdx = (state.chapter - 1).coerceIn(0, (state.book.chapterCount - 1).coerceAtLeast(0))
+                        chapterGridState.scrollToItem(targetIdx)
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                        .testTag("bible_chapters_sheet"),
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    color = BibleTheme.Background,
+                    shadowElevation = 16.dp,
+                    border = BorderStroke(1.dp, BibleTheme.WarmBorder)
                 ) {
-                    Surface(
+                    Column(
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .clickable(enabled = false) {}
-                            .testTag("bible_chapters_sheet"),
-                        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                        color = BibleTheme.Background,
-                        border = BorderStroke(1.dp, BibleTheme.WarmBorder)
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 10.dp, bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Column(
+                        // Drag handle
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp)
-                                .padding(top = 12.dp, bottom = 20.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                                .align(Alignment.CenterHorizontally)
+                                .width(38.dp)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(BibleTheme.WarmBorder)
+                        )
+
+                        // Calm header row with circular quick actions
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.CenterHorizontally)
-                                    .width(40.dp)
-                                    .height(4.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(BibleTheme.TextSecondary.copy(alpha = 0.6f))
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Chapters",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = BibleTheme.TextPrimary
+                                    )
+                                )
+                                Text(
+                                    text = "Chapter ${state.chapter} of ${state.book.chapterCount}",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = BibleTheme.TextSecondary
+                                    )
+                                )
+                            }
 
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                Surface(
+                                    onClick = {
+                                        showChaptersSheet = false
+                                        onOpenBookmarks()
+                                    },
+                                    shape = CircleShape,
+                                    color = BibleTheme.MutedCream,
+                                    border = BorderStroke(1.dp, BibleTheme.WarmBorder),
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.BookmarkBorder,
+                                            contentDescription = "Bookmarks",
+                                            tint = BibleTheme.PrimaryUmber,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    onClick = {
+                                        showChaptersSheet = false
+                                        onOpenSearch()
+                                    },
+                                    shape = CircleShape,
+                                    color = BibleTheme.MutedCream,
+                                    border = BorderStroke(1.dp, BibleTheme.WarmBorder),
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.Search,
+                                            contentDescription = "Search",
+                                            tint = BibleTheme.PrimaryUmber,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    onClick = { showChaptersSheet = false },
+                                    shape = CircleShape,
+                                    color = BibleTheme.MutedCream,
+                                    border = BorderStroke(1.dp, BibleTheme.WarmBorder),
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Close chapters",
+                                            tint = BibleTheme.TextSecondary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Dedicated Book Switcher Card (ample breathing room for long book names)
+                        Surface(
+                            onClick = {
+                                showChaptersSheet = false
+                                onOpenBooks()
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            color = BibleTheme.SoftPeach.copy(alpha = 0.68f),
+                            border = BorderStroke(1.dp, BibleTheme.WarmBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("bible_chapters_change_book")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(BibleTheme.PrimaryUmber),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Chapters · ${state.book.name}",
+                                        text = state.book.name,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.titleMedium.copy(
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontSize = 15.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = BibleTheme.TextPrimary
                                         )
                                     )
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Surface(
-                                        onClick = {
-                                            showChaptersSheet = false
-                                            onOpenBooks()
-                                        },
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = BibleTheme.SoftPeach,
-                                        border = BorderStroke(1.dp, BibleTheme.WarmBorder),
-                                        modifier = Modifier.testTag("bible_chapters_change_book")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                                                contentDescription = "Change Book",
-                                                tint = BibleTheme.PrimaryUmber,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Text(
-                                                text = "Change Book",
-                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = BibleTheme.PrimaryUmber
-                                                )
-                                            )
-                                        }
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            showChaptersSheet = false
-                                            onOpenBookmarks()
-                                        }
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.BookmarkBorder,
-                                            contentDescription = "Bookmarks",
-                                            tint = BibleTheme.PrimaryUmber
+                                    Text(
+                                        text = "${state.book.testament.label} · ${state.book.chapterCount} ${if (state.book.chapterCount == 1) "Chapter" else "Chapters"}",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            color = BibleTheme.TextSecondary
                                         )
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            showChaptersSheet = false
-                                            onOpenSearch()
-                                        }
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Search,
-                                            contentDescription = "Search",
-                                            tint = BibleTheme.PrimaryUmber
-                                        )
-                                    }
+                                    )
                                 }
-                            }
 
-                            val chapters = remember(state.book.chapterCount) {
-                                (1..state.book.chapterCount).toList()
-                            }
-                            LazyVerticalGrid(
-                                columns = GridCells.Fixed(5),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 300.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                items(chapters, key = { it }) { chNum ->
-                                    val isSelected = chNum == state.chapter
-                                    Surface(
-                                        onClick = {
-                                            showChaptersSheet = false
-                                            onSelectChapter(chNum)
-                                        },
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = if (isSelected) BibleTheme.PrimaryUmber else BibleTheme.SoftPeach,
-                                        modifier = Modifier
-                                            .aspectRatio(1.1f)
-                                            .testTag("bible_chapter_tile_$chNum")
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = BibleTheme.Background,
+                                    border = BorderStroke(1.dp, BibleTheme.WarmBorder)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(
-                                                text = chNum.toString(),
-                                                style = MaterialTheme.typography.titleSmall.copy(
-                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                    color = if (isSelected) Color.White else BibleTheme.TextPrimary
-                                                )
+                                        Text(
+                                            text = "Change Book",
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = BibleTheme.PrimaryUmber
                                             )
-                                        }
+                                        )
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = BibleTheme.PrimaryUmber,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        val chapters = remember(state.book.chapterCount) {
+                            (1..state.book.chapterCount).toList()
+                        }
+                        val columns = if (state.book.chapterCount > 30) 6 else 5
+                        LazyVerticalGrid(
+                            state = chapterGridState,
+                            columns = GridCells.Fixed(columns),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 280.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(chapters, key = { it }) { chNum ->
+                                val isSelected = chNum == state.chapter
+                                Surface(
+                                    onClick = {
+                                        showChaptersSheet = false
+                                        onSelectChapter(chNum)
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isSelected) BibleTheme.PrimaryUmber else BibleTheme.MutedCream,
+                                    border = if (isSelected) null else BorderStroke(1.dp, BibleTheme.WarmBorder),
+                                    shadowElevation = if (isSelected) 2.dp else 0.dp,
+                                    modifier = Modifier
+                                        .aspectRatio(1.1f)
+                                        .testTag("bible_chapter_tile_$chNum")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = chNum.toString(),
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (isSelected) Color.White else BibleTheme.TextPrimary
+                                            )
+                                        )
                                     }
                                 }
                             }
