@@ -47,7 +47,10 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.SaveAs
 import androidx.compose.material.icons.filled.Share
+import com.example.voicejournal.core.export.NoteExportPayload
+import com.example.voicejournal.ui.common.rememberNoteShareSaveHost
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -227,6 +230,13 @@ val state by voiceJournalPreviewViewModel.state.collectAsState()
             pageCount = { voiceNotesList.size }
         )
         val scope = rememberCoroutineScope()
+        val shareSaveHost = rememberNoteShareSaveHost { statusMessage ->
+            scope.launch {
+                SnackbarController.sendEvent(
+                    event = SnackbarEvent(message = statusMessage)
+                )
+            }
+        }
         val unlockedNoteIds = remember { mutableStateListOf<Int>() }
         var isMediaPanelExpanded by remember { mutableStateOf(false) }
         val activePageIndex = pagerState.currentPage.coerceIn(0, (voiceNotesList.size - 1).coerceAtLeast(0))
@@ -468,18 +478,35 @@ val state by voiceJournalPreviewViewModel.state.collectAsState()
                                             if (isUnlocked) {
                                                 IconButton(
                                                     onClick = {
-                                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                                            type = "text/plain"
-                                                            putExtra(Intent.EXTRA_TEXT, currentNote.shareText(revealLockedContent = true))
-                                                        }
-                                                        context.startActivity(
-                                                            Intent.createChooser(shareIntent, "Share note")
+                                                        shareSaveHost.open(
+                                                            NoteExportPayload.fromVoiceJournal(
+                                                                note = currentNote,
+                                                                revealLockedContent = true
+                                                            )
                                                         )
-                                                    }
+                                                    },
+                                                    modifier = Modifier.testTag("preview_topbar_share_button")
                                                 ) {
                                                     Icon(
                                                         imageVector = Icons.Default.Share,
                                                         contentDescription = "Share note",
+                                                        tint = Variables.SchemesOnPrimary
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = {
+                                                        shareSaveHost.open(
+                                                            NoteExportPayload.fromVoiceJournal(
+                                                                note = currentNote,
+                                                                revealLockedContent = true
+                                                            )
+                                                        )
+                                                    },
+                                                    modifier = Modifier.testTag("preview_topbar_save_as_button")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.SaveAs,
+                                                        contentDescription = "Save note as file",
                                                         tint = Variables.SchemesOnPrimary
                                                     )
                                                 }

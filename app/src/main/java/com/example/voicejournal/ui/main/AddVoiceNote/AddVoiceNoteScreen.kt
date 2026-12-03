@@ -219,7 +219,8 @@ import com.example.voicejournal.ui.main.snackbar.SnackbarEvent
 import com.example.voicejournal.ui.theme.Variables
 
 import com.example.voicejournal.Data.model.NoteBlockType
-
+import com.example.voicejournal.core.export.NoteExportPayload
+import com.example.voicejournal.ui.common.rememberNoteShareSaveHost
 import com.example.voicejournal.ui.common.richeditor.RichTextEditor
 
 import com.example.voicejournal.ui.common.richeditor.RichTextEditorDefaults
@@ -706,6 +707,41 @@ fun AddVoiceNoteScreen(
 
     var openMoreOptionsSheet by rememberSaveable { mutableStateOf(false) }
 
+    val shareSaveHost = rememberNoteShareSaveHost { statusMessage ->
+        scope.launch {
+            snackbarHostState.showSnackbar(statusMessage)
+        }
+    }
+
+    fun openShareSaveSheet() {
+        if (requiresUnlockForEditing && !isUnlockedForEditing) {
+            unlockForEditDialogVisible = true
+            return
+        }
+        val htmlSnapshot = state.toHtml()
+        val headingSnapshot = addVoiceNoteViewModel.noteContent.value.text.orEmpty()
+        if (htmlSnapshot.isBlank() && headingSnapshot.isBlank() && !hasVoiceRecording) {
+            scope.launch {
+                snackbarHostState.showSnackbar("Add some content before sharing or saving")
+            }
+            return
+        }
+        val checkedTags = addVoiceNoteViewModel.tags.value
+            .filter { it.isChecked }
+            .map { it.name.trim() }
+            .filter { it.isNotBlank() }
+        shareSaveHost.open(
+            NoteExportPayload(
+                heading = headingSnapshot,
+                bodyHtml = htmlSnapshot,
+                createdMillis = addVoiceNoteViewModel.created.value.created,
+                folderName = folderName.trim().ifBlank { null },
+                tags = checkedTags,
+                audioFilePath = addVoiceNoteViewModel.noteFileName.value.text.trim().ifBlank { null }
+            )
+        )
+    }
+
     var fileChooserState by rememberSaveable {
 
         mutableStateOf(false)
@@ -989,7 +1025,9 @@ fun AddVoiceNoteScreen(
 
                             },
 
-                            state = state
+                            state = state,
+
+                            onShareClick = { openShareSaveSheet() }
 
                         )
 
@@ -2035,6 +2073,14 @@ fun AddVoiceNoteScreen(
                     addVoiceNoteViewModel.refreshBlocksFromCurrentNote(state.toHtml())
 
                     openMoreOptionsSheet = false
+
+                },
+
+                onShareSaveClick = {
+
+                    openMoreOptionsSheet = false
+
+                    openShareSaveSheet()
 
                 }
 

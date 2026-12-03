@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GraphicEq
 
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Share
 
 import androidx.compose.material3.CenterAlignedTopAppBar
 
@@ -140,7 +141,9 @@ fun EditScreenTopAppBar(
 
     contentSaved: () -> Unit,
 
-    state: RichTextState
+    state: RichTextState,
+
+    onShareClick: (() -> Unit)? = null
 
 ) {
 
@@ -418,6 +421,27 @@ fun EditScreenTopAppBar(
                         imageVector = Icons.Default.Lock,
 
                         contentDescription = "Note is locked",
+
+                        tint = Variables.SchemesOnPrimaryContainer
+
+                    )
+
+                }
+
+            }
+
+            if (onShareClick != null) {
+
+                IconButton(
+                    onClick = onShareClick,
+                    modifier = Modifier.testTag("topbar_share_button")
+                ) {
+
+                    Icon(
+
+                        imageVector = Icons.Default.Share,
+
+                        contentDescription = "Share or Save As",
 
                         tint = Variables.SchemesOnPrimaryContainer
 

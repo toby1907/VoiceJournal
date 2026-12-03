@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -74,7 +75,8 @@ fun MoreOptionsBottomSheet(
     isLocked: Boolean,
     onChecklistClick: () -> Unit,
     onTranscribeClick: () -> Unit,
-    onSyncBlocksClick: () -> Unit
+    onSyncBlocksClick: () -> Unit,
+    onShareSaveClick: (() -> Unit)? = null
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -252,6 +254,17 @@ fun MoreOptionsBottomSheet(
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 4.dp)
                     ) {
+                        if (onShareSaveClick != null) {
+                            OptionRow(
+                                title = "Share & Save As",
+                                subtitle = "Share note or export as PDF, TXT, MD, HTML",
+                                imageVector = Icons.Default.Share,
+                                onClick = onShareSaveClick
+                            )
+
+                            HorizontalDivider(color = JournalModalDefaults.SubtleDividerColor)
+                        }
+
                         OptionRow(
                             title = "Templates",
                             subtitle = "Paper style & journal templates",
