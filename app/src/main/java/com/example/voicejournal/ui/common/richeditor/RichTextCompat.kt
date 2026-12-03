@@ -25,6 +25,7 @@ import android.text.util.Linkify
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
 import androidx.appcompat.widget.AppCompatEditText
@@ -2409,6 +2410,8 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
     private var isDragging = false
     private var isScrollbarDragging = false
     private var downTime = 0L
+    private var pendingBibleRef: BibleReference? = null
+    private var pendingLinkTap = false
     private var isTwoFingerScrolling = false
     private var lastTwoFingerY = 0f
     private var viewInitialized = false
@@ -2862,30 +2865,57 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
             return true
         }
 
+        val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat().coerceAtLeast(24f)
+
         if (!isFocusable) {
             val maxScroll = getMaxScrollY()
             if (maxScroll <= 0) {
                 // Full-height read-only preview inside a parent scroll container (e.g. PreviewScreen verticalScroll):
-                // never block parent scrolling; only intercept a tap directly on a URLSpan.
+                // never block parent scrolling; only intercept a tap directly on a Bible reference or URLSpan.
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
-                        val hasBibleHit = onBibleReferenceClick != null && findBibleReferenceSpanAt(event.x, event.y) != null
-                        if (linksClickable && (hasBibleHit || findUrlSpanAt(event.x, event.y) != null)) {
+                        val hitBible = if (linksClickable && onBibleReferenceClick != null) {
+                            findBibleReferenceAt(event.x, event.y)
+                        } else null
+                        val hitUrl = if (linksClickable && hitBible == null) {
+                            findUrlSpanAt(event.x, event.y)
+                        } else null
+                        if (hitBible != null || hitUrl != null) {
+                            pendingLinkTap = true
+                            pendingBibleRef = hitBible
                             downX = event.x
                             downY = event.y
                             downTime = System.currentTimeMillis()
                             return true
                         }
+                        pendingLinkTap = false
+                        pendingBibleRef = null
+                        return false
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (!pendingLinkTap) return false
+                        val dx = Math.abs(event.x - downX)
+                        val dy = Math.abs(event.y - downY)
+                        if (dx <= touchSlop && dy <= touchSlop) {
+                            return true
+                        }
+                        pendingLinkTap = false
+                        pendingBibleRef = null
                         return false
                     }
                     MotionEvent.ACTION_UP -> {
                         val dx = Math.abs(event.x - downX)
                         val dy = Math.abs(event.y - downY)
                         val dt = System.currentTimeMillis() - downTime
-                        if (linksClickable && dx < 24 && dy < 24 && dt < 450) {
+                        val wasLinkTap = pendingLinkTap
+                        val savedBible = pendingBibleRef
+                        pendingLinkTap = false
+                        pendingBibleRef = null
+                        if (wasLinkTap && linksClickable && dx <= touchSlop && dy <= touchSlop && dt < 550) {
                             if (onBibleReferenceClick != null) {
-                                findBibleReferenceSpanAt(event.x, event.y)?.let { span ->
-                                    onBibleReferenceClick?.invoke(span.reference)
+                                val hitBible = findBibleReferenceAt(event.x, event.y) ?: savedBible
+                                if (hitBible != null) {
+                                    onBibleReferenceClick?.invoke(hitBible)
                                     return true
                                 }
                             }
@@ -2896,10 +2926,15 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
                         }
                         return false
                     }
+                    MotionEvent.ACTION_CANCEL -> {
+                        pendingLinkTap = false
+                        pendingBibleRef = null
+                        return false
+                    }
                     else -> return false
                 }
             }
-            // Bounded read-only viewport: allow vertical drag scrolling + URLSpan/BibleReferenceSpan taps without opening keyboard
+            // Bounded read-only viewport: allow vertical drag scrolling + URLSpan/BibleReference taps without opening keyboard
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.x
@@ -2907,14 +2942,18 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
                     lastTouchY = event.y
                     isDragging = false
                     downTime = System.currentTimeMillis()
+                    pendingBibleRef = if (linksClickable && onBibleReferenceClick != null) {
+                        findBibleReferenceAt(event.x, event.y)
+                    } else null
                     parent?.requestDisallowInterceptTouchEvent(true)
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dy = lastTouchY - event.y
                     lastTouchY = event.y
-                    if (Math.abs(event.y - downY) > 8f || isDragging) {
+                    if (Math.abs(event.y - downY) > touchSlop || isDragging) {
                         isDragging = true
+                        pendingBibleRef = null
                         val newScrollY = (scrollY + dy.toInt()).coerceIn(0, maxScroll)
                         scrollTo(scrollX, newScrollY)
                         return true
@@ -2925,12 +2964,14 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
                     val dx = Math.abs(event.x - downX)
                     val dy = Math.abs(event.y - downY)
                     val dt = System.currentTimeMillis() - downTime
-                    if (!isDragging && linksClickable && dx < 24 && dy < 24 && dt < 450) {
-                        val bibleSpan = if (onBibleReferenceClick != null) {
-                            findBibleReferenceSpanAt(event.x, event.y)
+                    val savedBible = pendingBibleRef
+                    pendingBibleRef = null
+                    if (!isDragging && linksClickable && dx <= touchSlop && dy <= touchSlop && dt < 550) {
+                        val bibleRef = if (onBibleReferenceClick != null) {
+                            findBibleReferenceAt(event.x, event.y) ?: savedBible
                         } else null
-                        if (bibleSpan != null) {
-                            onBibleReferenceClick?.invoke(bibleSpan.reference)
+                        if (bibleRef != null) {
+                            onBibleReferenceClick?.invoke(bibleRef)
                         } else {
                             findUrlSpanAt(event.x, event.y)?.onClick(this)
                         }
@@ -2940,6 +2981,7 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     isDragging = false
+                    pendingBibleRef = null
                     return true
                 }
             }
@@ -2953,6 +2995,9 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
                 lastTouchY = event.y
                 isDragging = false
                 downTime = System.currentTimeMillis()
+                pendingBibleRef = if (linksClickable && onBibleReferenceClick != null) {
+                    findBibleReferenceAt(event.x, event.y)
+                } else null
                 if (getMaxScrollY() > 0) {
                     parent?.requestDisallowInterceptTouchEvent(true)
                 }
@@ -2961,9 +3006,10 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
                 val dy = lastTouchY - event.y
                 lastTouchY = event.y
                 val maxScroll = getMaxScrollY()
-                if (maxScroll > 0 && (Math.abs(event.y - downY) > 8f || isDragging)) {
+                if (maxScroll > 0 && (Math.abs(event.y - downY) > touchSlop || isDragging)) {
                     if (!isDragging) {
                         isDragging = true
+                        pendingBibleRef = null
                         isPressed = false
                         cancelLongPress()
                         val cancelEvent = MotionEvent.obtain(event).apply {
@@ -2978,6 +3024,8 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
                 }
             }
             MotionEvent.ACTION_UP -> {
+                val savedBible = pendingBibleRef
+                pendingBibleRef = null
                 if (isDragging) {
                     isDragging = false
                     return true
@@ -2985,7 +3033,7 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
                 val dx = Math.abs(event.x - downX)
                 val dy = Math.abs(event.y - downY)
                 val dt = System.currentTimeMillis() - downTime
-                val isTap = dx < 24 && dy < 24 && dt < 450
+                val isTap = dx <= touchSlop && dy <= touchSlop && dt < 550
 
                 if (isTap) {
                     // Cleanly terminate super's pending touch state so Editor never resets our selection
@@ -2997,11 +3045,22 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
                     super.onTouchEvent(cancelEvent)
                     cancelEvent.recycle()
 
+                    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+
+                    // Check Bible reference link FIRST (before requesting focus / popping up soft keyboard)
+                    if (linksClickable && onBibleReferenceClick != null) {
+                        val hitBible = findBibleReferenceAt(event.x, event.y) ?: savedBible
+                        if (hitBible != null) {
+                            imm?.hideSoftInputFromWindow(windowToken, 0)
+                            onBibleReferenceClick?.invoke(hitBible)
+                            return true
+                        }
+                    }
+
                     if (!hasFocus()) {
                         onFocusGained?.invoke()
                         requestFocus()
                     }
-                    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
                     imm?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
 
                     val x = (event.x + scrollX - totalPaddingLeft).coerceAtLeast(0f)
@@ -3016,31 +3075,10 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
                         if (offset <= lineStart + 3 && onChecklistToggleRequested?.invoke(offset) == true) {
                             return true
                         }
-                        if (linksClickable && x <= l.getLineRight(line)) {
-                            val spanned = text
-                            if (spanned != null) {
-                                if (onBibleReferenceClick != null) {
-                                    val bibleSpans = spanned.getSpans(offset, offset, BibleReferenceSpan::class.java)
-                                    val hitBible = bibleSpans.firstOrNull { span ->
-                                        val spanStart = spanned.getSpanStart(span)
-                                        val spanEnd = spanned.getSpanEnd(span)
-                                        offset in spanStart until spanEnd
-                                    }
-                                    if (hitBible != null) {
-                                        onBibleReferenceClick?.invoke(hitBible.reference)
-                                        return true
-                                    }
-                                }
-                                val urlSpans = spanned.getSpans(offset, offset, URLSpan::class.java)
-                                val hitSpan = urlSpans.firstOrNull { span ->
-                                    val spanStart = spanned.getSpanStart(span)
-                                    val spanEnd = spanned.getSpanEnd(span)
-                                    offset in spanStart until spanEnd
-                                }
-                                if (hitSpan != null) {
-                                    hitSpan.onClick(this)
-                                    return true
-                                }
+                        if (linksClickable) {
+                            findUrlSpanAt(event.x, event.y)?.let { hitSpan ->
+                                hitSpan.onClick(this)
+                                return true
                             }
                         }
                     }
@@ -3098,6 +3136,7 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
                 }
             }
             MotionEvent.ACTION_CANCEL -> {
+                pendingBibleRef = null
                 if (isDragging) {
                     isDragging = false
                     return true
@@ -3107,22 +3146,59 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
         return super.onTouchEvent(event)
     }
 
-    private fun findBibleReferenceSpanAt(eventX: Float, eventY: Float): BibleReferenceSpan? {
+    internal fun findBibleReferenceAt(eventX: Float, eventY: Float): BibleReference? {
         val l = layout ?: return null
         val spanned = text ?: return null
         if (spanned.isEmpty()) return null
-        val x = (eventX + scrollX - totalPaddingLeft).coerceAtLeast(0f)
-        val y = (eventY + scrollY - totalPaddingTop).coerceAtLeast(0f)
-        if (y > l.height) return null
-        val line = l.getLineForVertical(y.toInt()).coerceIn(0, (l.lineCount - 1).coerceAtLeast(0))
-        if (x > l.getLineRight(line)) return null
-        val offset = l.getOffsetForHorizontal(line, x).coerceIn(0, spanned.length)
-        val spans = spanned.getSpans(offset, offset, BibleReferenceSpan::class.java)
-        return spans.firstOrNull { span ->
-            val spanStart = spanned.getSpanStart(span)
-            val spanEnd = spanned.getSpanEnd(span)
-            offset in spanStart until spanEnd
+
+        val rawX = eventX + scrollX - totalPaddingLeft
+        val rawY = eventY + scrollY - totalPaddingTop
+        val verticalSlopPx = 8f * resources.displayMetrics.density
+        val horizontalSlopPx = 10f * resources.displayMetrics.density
+        if (rawY < -verticalSlopPx || rawY > l.height + verticalSlopPx) return null
+
+        val line = l.getLineForVertical(rawY.toInt().coerceIn(0, (l.height - 1).coerceAtLeast(0)))
+            .coerceIn(0, (l.lineCount - 1).coerceAtLeast(0))
+        val lineStart = l.getLineStart(line)
+        val lineVisibleEnd = l.getLineVisibleEnd(line)
+        if (lineVisibleEnd <= lineStart) return null
+
+        fun matchCandidate(refStart: Int, refEnd: Int, ref: BibleReference): BibleReference? {
+            if (refEnd <= lineStart || refStart >= lineVisibleEnd) return null
+            val segStart = refStart.coerceIn(lineStart, lineVisibleEnd)
+            val segEnd = refEnd.coerceIn(lineStart, lineVisibleEnd)
+            if (segStart >= segEnd) return null
+
+            val leftX = l.getPrimaryHorizontal(segStart)
+            val rightX = if (segEnd >= lineVisibleEnd) {
+                l.getLineRight(line)
+            } else {
+                l.getPrimaryHorizontal(segEnd)
+            }
+            val minX = minOf(leftX, rightX) - horizontalSlopPx
+            val maxX = maxOf(leftX, rightX) + horizontalSlopPx
+            return if (rawX in minX..maxX) ref else null
         }
+
+        // First check attached BibleReferenceSpans overlapping this line
+        val attachedSpans = spanned.getSpans(lineStart, lineVisibleEnd, BibleReferenceSpan::class.java)
+        for (span in attachedSpans) {
+            val s = spanned.getSpanStart(span)
+            val e = spanned.getSpanEnd(span)
+            if (s in 0 until e && e <= spanned.length) {
+                matchCandidate(s, e, span.reference)?.let { return it }
+            }
+        }
+
+        // Single-line parser fallback so freshly typed / IME composing references are clickable immediately
+        val lineSlice = spanned.subSequence(lineStart, lineVisibleEnd)
+        for (ref in BibleReferenceParser.findAll(lineSlice)) {
+            val absStart = lineStart + ref.startIndex
+            val absEnd = lineStart + ref.endIndex
+            val adjusted = ref.copy(startIndex = absStart, endIndex = absEnd)
+            matchCandidate(absStart, absEnd, adjusted)?.let { return it }
+        }
+        return null
     }
 
     private fun findUrlSpanAt(eventX: Float, eventY: Float): URLSpan? {

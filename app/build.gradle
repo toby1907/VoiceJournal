@@ -116,6 +116,10 @@ android {
     testOptions {
         unitTests {
             includeAndroidResources = true
+            all {
+                maxHeapSize = "1536m"
+                forkEvery = 4
+            }
         }
     }
 

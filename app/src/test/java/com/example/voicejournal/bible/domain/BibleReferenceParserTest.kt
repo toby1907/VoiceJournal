@@ -12,8 +12,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33])
 class BibleReferenceParserTest {
 
     @Test
@@ -113,5 +116,103 @@ class BibleReferenceParserTest {
         assertFalse("Saved HTML should not inject anchor tags for transient Bible links", html.contains("<a "))
         assertTrue(html.contains("john 2:3"))
         assertTrue(html.contains("john2:3"))
+    }
+
+    @Test
+    fun richEditText_tappingRom4v4_triggersCallbackInEditableAndReadOnlyModes() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val state = RichTextState()
+        state.setText("Check Rom4:4 today")
+
+        // 1. Editable mode (AddVoiceNoteScreen)
+        val editableView = com.example.voicejournal.ui.common.richeditor.RichEditText(context).apply {
+            linksClickable = true
+            isFocusable = true
+            isFocusableInTouchMode = true
+            isCursorVisible = false
+            state.bindEditor(this)
+            measure(
+                android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(1600, android.view.View.MeasureSpec.EXACTLY)
+            )
+            layout(0, 0, 1080, 1600)
+        }
+
+        val hitsEditable = mutableListOf<BibleReference>()
+        editableView.onBibleReferenceClick = { hitsEditable.add(it) }
+
+        val l = editableView.layout
+        assertNotNull("Layout must be initialized", l)
+        val romStart = "Check ".length // index 6 ('R')
+        val romEnd = romStart + "Rom4:4".length // index 12 (end of '4')
+        val lineY = editableView.totalPaddingTop + (l.getLineTop(0) + l.getLineBottom(0)) / 2f
+        val startX = editableView.totalPaddingLeft + l.getPrimaryHorizontal(romStart)
+        val midX = editableView.totalPaddingLeft + (l.getPrimaryHorizontal(romStart) + l.getPrimaryHorizontal(romEnd)) / 2f
+        val endX = editableView.totalPaddingLeft + l.getPrimaryHorizontal(romEnd)
+
+        // Dispatch tap on start ('R'), middle (':'), and end ('4') with realistic 10px finger jitter
+        for (tapX in listOf(startX, midX, endX)) {
+            val downTime = android.os.SystemClock.uptimeMillis()
+            val down = android.view.MotionEvent.obtain(downTime, downTime, android.view.MotionEvent.ACTION_DOWN, tapX, lineY, 0)
+            val move = android.view.MotionEvent.obtain(downTime, downTime + 20, android.view.MotionEvent.ACTION_MOVE, tapX + 4f, lineY + 10f, 0)
+            val up = android.view.MotionEvent.obtain(downTime, downTime + 40, android.view.MotionEvent.ACTION_UP, tapX + 4f, lineY + 10f, 0)
+            editableView.onTouchEvent(down)
+            editableView.onTouchEvent(move)
+            editableView.onTouchEvent(up)
+            down.recycle()
+            move.recycle()
+            up.recycle()
+        }
+        editableView.clearFocus()
+        editableView.cancelLongPress()
+
+        assertEquals(3, hitsEditable.size)
+        hitsEditable.forEach { ref ->
+            assertEquals(45, ref.bookId)
+            assertEquals("Romans", ref.bookName)
+            assertEquals(4, ref.chapter)
+            assertEquals(4, ref.startVerse)
+        }
+
+        // 2. Read-only mode (PreviewScreen)
+        val readOnlyState = RichTextState()
+        readOnlyState.setHtml("<p>Rom4:4</p>")
+        val readOnlyView = com.example.voicejournal.ui.common.richeditor.RichEditText(context).apply {
+            linksClickable = true
+            isFocusable = false
+            isFocusableInTouchMode = false
+            readOnlyState.bindEditor(this)
+            measure(
+                android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(1600, android.view.View.MeasureSpec.EXACTLY)
+            )
+            layout(0, 0, 1080, 1600)
+        }
+        val hitsReadOnly = mutableListOf<BibleReference>()
+        readOnlyView.onBibleReferenceClick = { hitsReadOnly.add(it) }
+
+        val rl = readOnlyView.layout
+        assertNotNull(rl)
+        val rY = readOnlyView.totalPaddingTop + (rl.getLineTop(0) + rl.getLineBottom(0)) / 2f
+        val rEndX = readOnlyView.totalPaddingLeft + rl.getLineRight(0)
+        val t0 = android.os.SystemClock.uptimeMillis()
+        val rDown = android.view.MotionEvent.obtain(t0, t0, android.view.MotionEvent.ACTION_DOWN, rEndX, rY, 0)
+        val rMove = android.view.MotionEvent.obtain(t0, t0 + 15, android.view.MotionEvent.ACTION_MOVE, rEndX + 12f, rY + 6f, 0)
+        val rUp = android.view.MotionEvent.obtain(t0, t0 + 30, android.view.MotionEvent.ACTION_UP, rEndX + 12f, rY + 6f, 0)
+        assertTrue(readOnlyView.onTouchEvent(rDown))
+        assertTrue(readOnlyView.onTouchEvent(rMove))
+        assertTrue(readOnlyView.onTouchEvent(rUp))
+        rDown.recycle()
+        rMove.recycle()
+        rUp.recycle()
+
+        // Tapping in the far-left notebook margin must NOT falsely hit Rom4:4 at line start
+        val mDown = android.view.MotionEvent.obtain(t0 + 100, t0 + 100, android.view.MotionEvent.ACTION_DOWN, 4f, rY, 0)
+        assertFalse(readOnlyView.onTouchEvent(mDown))
+        mDown.recycle()
+
+        assertEquals(1, hitsReadOnly.size)
+        assertEquals("Romans 4:4", hitsReadOnly.first().displayLabel)
+        ShadowLooper.idleMainLooper()
     }
 }
