@@ -70,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -759,27 +760,8 @@ private fun BibleVerseRow(
         else -> Color.Transparent
     }
 
-    val verseText = remember(verse.verse, verse.text, fontScale) {
-        buildAnnotatedString {
-            withStyle(
-                SpanStyle(
-                    color = BibleTheme.PrimaryUmber,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = (13f * fontScale).sp
-                )
-            ) {
-                append("${verse.verse}  ")
-            }
-            withStyle(
-                SpanStyle(
-                    color = BibleTheme.TextPrimary,
-                    fontWeight = FontWeight.Normal,
-                    fontSize = (16f * fontScale).sp
-                )
-            ) {
-                append(verse.text)
-            }
-        }
+    val verseText = remember(verse.verse, verse.text, verse.redLetterSpans, fontScale) {
+        buildBibleVerseAnnotatedString(verse = verse, fontScale = fontScale)
     }
 
     Box(
@@ -797,6 +779,47 @@ private fun BibleVerseRow(
             text = verseText,
             lineHeight = (24f * fontScale).sp
         )
+    }
+}
+
+internal fun buildBibleVerseAnnotatedString(
+    verse: BibleVerse,
+    fontScale: Float = 1f,
+    verseNumberSpacer: String = "  ",
+    bodyFontSizeSp: Float = 16f
+): AnnotatedString {
+    val prefix = "${verse.verse}$verseNumberSpacer"
+    return buildAnnotatedString {
+        withStyle(
+            SpanStyle(
+                color = BibleTheme.PrimaryUmber,
+                fontWeight = FontWeight.Bold,
+                fontSize = (13f * fontScale).sp
+            )
+        ) {
+            append(prefix)
+        }
+        val textOffset = prefix.length
+        withStyle(
+            SpanStyle(
+                color = BibleTheme.TextPrimary,
+                fontWeight = FontWeight.Normal,
+                fontSize = (bodyFontSizeSp * fontScale).sp
+            )
+        ) {
+            append(verse.text)
+        }
+        for (span in verse.redLetterSpans) {
+            val s = span.start.coerceIn(0, verse.text.length)
+            val e = span.endExclusive.coerceIn(0, verse.text.length)
+            if (s < e) {
+                addStyle(
+                    style = SpanStyle(color = BibleTheme.WordsOfJesusRed),
+                    start = textOffset + s,
+                    end = textOffset + e
+                )
+            }
+        }
     }
 }
 
@@ -867,8 +890,16 @@ fun AddBookmarkOverlaySheet(
                             shape = RoundedCornerShape(10.dp),
                             color = palette.quoteFill
                         ) {
+                            val previewText = remember(verse.verse, verse.text, verse.redLetterSpans) {
+                                buildBibleVerseAnnotatedString(
+                                    verse = verse,
+                                    fontScale = 1f,
+                                    verseNumberSpacer = " ",
+                                    bodyFontSizeSp = 14f
+                                )
+                            }
                             Text(
-                                text = "${verse.verse} ${verse.text}",
+                                text = previewText,
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     lineHeight = 21.sp,
                                     color = BibleTheme.TextPrimary

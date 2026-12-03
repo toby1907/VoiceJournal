@@ -39,6 +39,7 @@ object BibleTheme {
     val TextSecondary = Color(0xFF6B5947)
     val TextMuted = Color(0xFFAF9F8E)
     val LogoOlive = Color(0xFF5B6B47)
+    val WordsOfJesusRed = Color(0xFFB3261E)
 
     val TopBarBrush: Brush = Brush.verticalGradient(
         colors = listOf(BarGradientTop, BarGradientBottom)

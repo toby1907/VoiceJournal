@@ -14,7 +14,8 @@ class BibleOfflineDatabaseHelper(private val context: Context) {
 
     companion object {
         private const val ASSET_GZ_PATH = "bible/bible_offline.gzdb"
-        private const val DB_FILE_NAME = "bible_offline_v1.db"
+        private const val LEGACY_DB_FILE_NAME = "bible_offline_v1.db"
+        private const val DB_FILE_NAME = "bible_offline_v2.db"
         private const val MAX_SEARCH_RESULTS = 200
     }
 
@@ -39,6 +40,10 @@ class BibleOfflineDatabaseHelper(private val context: Context) {
 
     private fun ensureExtractedDatabaseFile(): File {
         val dbFile = context.getDatabasePath(DB_FILE_NAME)
+        val legacyFile = context.getDatabasePath(LEGACY_DB_FILE_NAME)
+        if (legacyFile.exists()) {
+            legacyFile.delete()
+        }
         if (dbFile.exists() && dbFile.length() > 100_000L) {
             return dbFile
         }
@@ -91,17 +96,20 @@ class BibleOfflineDatabaseHelper(private val context: Context) {
         val db = getDatabase()
         val list = mutableListOf<BibleVerse>()
         db.rawQuery(
-            "SELECT verse, text FROM verses WHERE translation_id = ? AND book_id = ? AND chapter = ? ORDER BY verse ASC",
+            "SELECT verse, text, red_letter_ranges FROM verses WHERE translation_id = ? AND book_id = ? AND chapter = ? ORDER BY verse ASC",
             arrayOf(translationId, bookId.toString(), chapter.toString())
         ).use { cursor ->
             while (cursor.moveToNext()) {
+                val verseText = cursor.getString(1)
+                val redRaw = if (cursor.isNull(2)) null else cursor.getString(2)
                 list.add(
                     BibleVerse(
                         translationId = translationId,
                         bookId = bookId,
                         chapter = chapter,
                         verse = cursor.getInt(0),
-                        text = cursor.getString(1)
+                        text = verseText,
+                        redLetterSpans = parseRedLetterSpans(redRaw, verseText.length)
                     )
                 )
             }
@@ -117,16 +125,19 @@ class BibleOfflineDatabaseHelper(private val context: Context) {
     ): BibleVerse? = withContext(Dispatchers.IO) {
         val db = getDatabase()
         db.rawQuery(
-            "SELECT text FROM verses WHERE translation_id = ? AND book_id = ? AND chapter = ? AND verse = ? LIMIT 1",
+            "SELECT text, red_letter_ranges FROM verses WHERE translation_id = ? AND book_id = ? AND chapter = ? AND verse = ? LIMIT 1",
             arrayOf(translationId, bookId.toString(), chapter.toString(), verse.toString())
         ).use { cursor ->
             if (cursor.moveToFirst()) {
+                val verseText = cursor.getString(0)
+                val redRaw = if (cursor.isNull(1)) null else cursor.getString(1)
                 BibleVerse(
                     translationId = translationId,
                     bookId = bookId,
                     chapter = chapter,
                     verse = verse,
-                    text = cursor.getString(0)
+                    text = verseText,
+                    redLetterSpans = parseRedLetterSpans(redRaw, verseText.length)
                 )
             } else {
                 null
@@ -158,17 +169,20 @@ class BibleOfflineDatabaseHelper(private val context: Context) {
 
         val list = mutableListOf<BibleVerse>()
         db.rawQuery(
-            "SELECT book_id, chapter, verse, text FROM verses WHERE translation_id = ?$scopeClause AND text LIKE ? COLLATE NOCASE ORDER BY book_id ASC, chapter ASC, verse ASC LIMIT ?",
+            "SELECT book_id, chapter, verse, text, red_letter_ranges FROM verses WHERE translation_id = ?$scopeClause AND text LIKE ? COLLATE NOCASE ORDER BY book_id ASC, chapter ASC, verse ASC LIMIT ?",
             arrayOf(translationId, likeArg, limit.toString())
         ).use { cursor ->
             while (cursor.moveToNext()) {
+                val verseText = cursor.getString(3)
+                val redRaw = if (cursor.isNull(4)) null else cursor.getString(4)
                 list.add(
                     BibleVerse(
                         translationId = translationId,
                         bookId = cursor.getInt(0),
                         chapter = cursor.getInt(1),
                         verse = cursor.getInt(2),
-                        text = cursor.getString(3)
+                        text = verseText,
+                        redLetterSpans = parseRedLetterSpans(redRaw, verseText.length)
                     )
                 )
             }

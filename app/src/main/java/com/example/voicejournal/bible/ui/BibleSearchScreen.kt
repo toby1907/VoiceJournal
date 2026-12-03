@@ -581,8 +581,13 @@ private fun BibleSearchVerseCard(
     highlightQuery: String,
     onClick: () -> Unit
 ) {
-    val highlightedText = remember(verse.text, highlightQuery) {
-        buildHighlightedVerseSnippet(verse.verse, verse.text, highlightQuery)
+    val highlightedText = remember(verse.text, verse.redLetterSpans, highlightQuery) {
+        buildHighlightedVerseSnippet(
+            verseNumber = verse.verse,
+            text = verse.text,
+            query = highlightQuery,
+            redLetterSpans = verse.redLetterSpans
+        )
     }
 
     Surface(
@@ -641,34 +646,42 @@ private fun BibleSearchVerseCard(
 internal fun buildHighlightedVerseSnippet(
     verseNumber: Int,
     text: String,
-    query: String
+    query: String,
+    redLetterSpans: List<com.example.voicejournal.bible.data.BibleTextSpan> = emptyList()
 ): AnnotatedString {
     val trimmed = query.trim()
+    val prefix = "$verseNumber "
     return buildAnnotatedString {
-        append("$verseNumber ")
-        if (trimmed.isEmpty()) {
-            append(text)
-            return@buildAnnotatedString
-        }
-        var searchFrom = 0
-        while (searchFrom < text.length) {
-            val idx = text.indexOf(trimmed, startIndex = searchFrom, ignoreCase = true)
-            if (idx < 0) {
-                append(text.substring(searchFrom))
-                break
-            }
-            if (idx > searchFrom) {
-                append(text.substring(searchFrom, idx))
-            }
-            withStyle(
-                SpanStyle(
-                    color = BibleTheme.PrimaryUmber,
-                    fontWeight = FontWeight.Bold
+        append(prefix)
+        val textOffset = prefix.length
+        append(text)
+        for (span in redLetterSpans) {
+            val s = span.start.coerceIn(0, text.length)
+            val e = span.endExclusive.coerceIn(0, text.length)
+            if (s < e) {
+                addStyle(
+                    style = SpanStyle(color = BibleTheme.WordsOfJesusRed),
+                    start = textOffset + s,
+                    end = textOffset + e
                 )
-            ) {
-                append(text.substring(idx, idx + trimmed.length))
             }
-            searchFrom = idx + trimmed.length
+        }
+        if (trimmed.isNotEmpty()) {
+            var searchFrom = 0
+            while (searchFrom < text.length) {
+                val idx = text.indexOf(trimmed, startIndex = searchFrom, ignoreCase = true)
+                if (idx < 0) break
+                val isInsideRed = redLetterSpans.any { idx < it.endExclusive && (idx + trimmed.length) > it.start }
+                addStyle(
+                    style = SpanStyle(
+                        color = if (isInsideRed) BibleTheme.WordsOfJesusRed else BibleTheme.PrimaryUmber,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    start = textOffset + idx,
+                    end = textOffset + idx + trimmed.length
+                )
+                searchFrom = idx + trimmed.length
+            }
         }
     }
 }

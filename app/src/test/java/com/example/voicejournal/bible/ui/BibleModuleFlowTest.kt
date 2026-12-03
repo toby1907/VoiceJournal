@@ -263,4 +263,65 @@ class BibleModuleFlowTest {
         assertEquals(8, openedVerse?.chapter)
         assertEquals(3, openedVerse?.verse)
     }
+
+    @Test
+    fun redLetterVerses_renderWordsOfJesusInCrimson_whileKeepingNarrationDefaultColor() {
+        val verseText = "Jesus answered him, “Most certainly, I tell you.”"
+        val redStart = verseText.indexOf('“')
+        val verse = BibleVerse(
+            translationId = "WEB",
+            bookId = 43,
+            chapter = 3,
+            verse = 3,
+            text = verseText,
+            redLetterSpans = com.example.voicejournal.bible.data.parseRedLetterSpans(
+                "$redStart:${verseText.length}",
+                verseText.length
+            )
+        )
+
+        val annotated = buildBibleVerseAnnotatedString(verse)
+        val redSpans = annotated.spanStyles.filter { it.item.color == BibleTheme.WordsOfJesusRed }
+        assertEquals(1, redSpans.size)
+        assertEquals(
+            "“Most certainly, I tell you.”",
+            annotated.text.substring(redSpans.first().start, redSpans.first().end)
+        )
+    }
+
+    @Test
+    fun offlineBibleAsset_providesRedLetterSpansForWebAndKjv() = kotlinx.coroutines.runBlocking {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val helper = com.example.voicejournal.bible.data.BibleOfflineDatabaseHelper(context)
+        try {
+            // John 3:3 — narration followed by Jesus's words in BOTH WEB & KJV
+            for (tid in listOf("WEB", "KJV")) {
+                val john3v3 = helper.getVerse(tid, bookId = 43, chapter = 3, verse = 3)
+                assertTrue("$tid John 3:3 should exist", john3v3 != null)
+                assertEquals("$tid John 3:3 should have 1 red-letter span", 1, john3v3!!.redLetterSpans.size)
+                val redSlice = john3v3.text.substring(
+                    john3v3.redLetterSpans.first().start,
+                    john3v3.redLetterSpans.first().endExclusive
+                )
+                assertTrue("$tid John 3:3 narration must not be red", john3v3.redLetterSpans.first().start > 10)
+                assertTrue("$tid John 3:3 red slice should contain born", redSlice.contains("born", ignoreCase = true))
+
+                // John 3:16 — full verse in red
+                val john3v16 = helper.getVerse(tid, bookId = 43, chapter = 3, verse = 16)
+                assertTrue("$tid John 3:16 should have red-letter span", john3v16!!.redLetterSpans.isNotEmpty())
+                assertEquals(0, john3v16.redLetterSpans.first().start)
+                assertEquals(john3v16.text.length, john3v16.redLetterSpans.first().endExclusive)
+
+                // Revelation 1:8 — two split red-letter spans
+                val rev1v8 = helper.getVerse(tid, bookId = 66, chapter = 1, verse = 8)
+                assertEquals("$tid Rev 1:8 should have 2 red-letter spans", 2, rev1v8!!.redLetterSpans.size)
+
+                // Genesis 1:1 — Old Testament must have no red-letter spans
+                val gen1v1 = helper.getVerse(tid, bookId = 1, chapter = 1, verse = 1)
+                assertTrue("$tid Gen 1:1 must not have red-letter spans", gen1v1!!.redLetterSpans.isEmpty())
+            }
+        } finally {
+            helper.close()
+        }
+    }
 }

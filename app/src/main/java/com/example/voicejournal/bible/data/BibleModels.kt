@@ -11,12 +11,35 @@ data class BibleTranslation(
     val description: String
 )
 
+data class BibleTextSpan(
+    val start: Int,
+    val endExclusive: Int
+)
+
+fun parseRedLetterSpans(raw: String?, textLength: Int): List<BibleTextSpan> {
+    if (raw.isNullOrBlank() || textLength <= 0) return emptyList()
+    val result = mutableListOf<BibleTextSpan>()
+    for (part in raw.split(',')) {
+        val sep = part.indexOf(':')
+        if (sep <= 0 || sep >= part.length - 1) continue
+        val start = part.substring(0, sep).trim().toIntOrNull() ?: continue
+        val end = part.substring(sep + 1).trim().toIntOrNull() ?: continue
+        val safeStart = start.coerceIn(0, textLength)
+        val safeEnd = end.coerceIn(0, textLength)
+        if (safeStart < safeEnd) {
+            result.add(BibleTextSpan(safeStart, safeEnd))
+        }
+    }
+    return result
+}
+
 data class BibleVerse(
     val translationId: String,
     val bookId: Int,
     val chapter: Int,
     val verse: Int,
-    val text: String
+    val text: String,
+    val redLetterSpans: List<BibleTextSpan> = emptyList()
 ) {
     val bookName: String
         get() = BibleBookCatalog.getById(bookId)?.name ?: "Book $bookId"
