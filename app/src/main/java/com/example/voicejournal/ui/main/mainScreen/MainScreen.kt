@@ -52,6 +52,7 @@ import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.voicejournal.Data.model.VoiceJournal
 import com.example.voicejournal.R
@@ -92,6 +93,9 @@ fun ContentMain(
 ) {
 
     val navController2: NavHostController = rememberNavController()
+    val subBackStackEntry by navController2.currentBackStackEntryAsState()
+    val isBibleTab = subBackStackEntry?.destination?.route == "bible"
+    SetStatusBarContentColor(isBibleTab)
 
     val voiceNotes = voiceNoteViewModel.state.value
     val voiceNotesList: List<VoiceJournal> = voiceNotes.notes
@@ -127,30 +131,34 @@ fun ContentMain(
         )
         Scaffold(modifier = Modifier.imePadding(),
             topBar = {
-             JournalTopAppBar(
-                 navController = navController,
-                 selectedFolder = selectedFolder,
-                 onFolderFilterClick = { folderFilterDialogVisible = true }
-             )
+                if (!isBibleTab) {
+                    JournalTopAppBar(
+                        navController = navController,
+                        selectedFolder = selectedFolder,
+                        onFolderFilterClick = { folderFilterDialogVisible = true }
+                    )
+                }
             },
             floatingActionButtonPosition = FabPosition.End,
             floatingActionButton = {
-                FloatingActionButton(
-                    modifier = Modifier.shadow(
-                        elevation = 6.dp,
+                if (!isBibleTab) {
+                    FloatingActionButton(
+                        modifier = Modifier.shadow(
+                            elevation = 6.dp,
+                            shape = RoundedCornerShape(size = 18.dp),
+                            spotColor = Variables.SchemesPrimary.copy(alpha = 0.45f),
+                            ambientColor = Variables.SchemesPrimary.copy(alpha = 0.25f)
+                        ),
                         shape = RoundedCornerShape(size = 18.dp),
-                        spotColor = Variables.SchemesPrimary.copy(alpha = 0.45f),
-                        ambientColor = Variables.SchemesPrimary.copy(alpha = 0.25f)
-                    ),
-                    shape = RoundedCornerShape(size = 18.dp),
-                    containerColor = Variables.SchemesPrimary,
-                    contentColor = Variables.SchemesOnPrimary,
-                    onClick = onNavigateToAddVoice
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.add_36),
-                        contentDescription = "Add Note"
-                    )
+                        containerColor = Variables.SchemesPrimary,
+                        contentColor = Variables.SchemesOnPrimary,
+                        onClick = onNavigateToAddVoice
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.add_36),
+                            contentDescription = "Add Note"
+                        )
+                    }
                 }
             },
             content = { innerPadding ->
@@ -177,6 +185,12 @@ fun ContentMain(
                     }
                     composable("media") {
                         MediaScreen(navController)
+                    }
+                    composable("bible") {
+                        com.example.voicejournal.bible.ui.BibleHomeScreen(
+                            navController = navController,
+                            embeddedInMainTab = false
+                        )
                     }
                 }
             },

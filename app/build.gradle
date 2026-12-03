@@ -104,6 +104,10 @@ android {
         }
     }
 
+    androidResources {
+        noCompress += 'gzdb'
+    }
+
     lint {
         checkReleaseBuilds true
         abortOnError true

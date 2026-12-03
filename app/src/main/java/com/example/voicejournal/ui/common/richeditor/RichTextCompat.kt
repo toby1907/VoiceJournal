@@ -15,6 +15,7 @@ import android.text.method.LinkMovementMethod
 import android.text.style.AbsoluteSizeSpan
 import android.text.style.AlignmentSpan
 import android.text.style.BulletSpan
+import android.text.style.CharacterStyle
 import android.text.style.ForegroundColorSpan
 import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
@@ -35,6 +36,8 @@ import android.view.inputmethod.InputConnectionWrapper
 import com.example.voicejournal.Data.model.NoteBlock
 import com.example.voicejournal.Data.model.NotePaperStyle
 import com.example.voicejournal.Data.model.decodeDrawingPath
+import com.example.voicejournal.bible.domain.BibleReference
+import com.example.voicejournal.bible.domain.BibleReferenceParser
 import com.example.voicejournal.ui.main.AddVoiceNote.components.CanvasDrawingTool
 import kotlin.math.roundToInt
 import androidx.compose.foundation.Canvas
@@ -139,6 +142,62 @@ private fun upgradeBoldSpans(spannable: Spannable) {
         spannable.removeSpan(span)
         if (sStart in 0 until sEnd && sEnd <= spannable.length) {
             spannable.setSpan(BoldStyleSpan(sStyle), sStart, sEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+}
+
+/**
+ * Transient clickable styling span applied automatically to Bible references (e.g. "john 2:3", "john2:3").
+ * Intentionally extends [CharacterStyle] (not URLSpan) so saved HTML remains untouched.
+ */
+class BibleReferenceSpan(val reference: BibleReference) : CharacterStyle() {
+    override fun updateDrawState(tp: TextPaint) {
+        tp.color = 0xFF7A4A0B.toInt()
+        tp.isUnderlineText = true
+    }
+}
+
+internal fun applyBibleReferenceSpans(target: Spannable) {
+    val existing = target.getSpans(0, target.length, BibleReferenceSpan::class.java)
+    val detected = BibleReferenceParser.findAll(target)
+
+    // Fast path: skip churn if exact same references & ranges are already spanned
+    if (existing.size == detected.size) {
+        var identical = true
+        for (i in detected.indices) {
+            val span = existing[i]
+            val ref = detected[i]
+            if (target.getSpanStart(span) != ref.startIndex ||
+                target.getSpanEnd(span) != ref.endIndex ||
+                span.reference != ref
+            ) {
+                identical = false
+                break
+            }
+        }
+        if (identical) return
+    }
+
+    for (span in existing) {
+        target.removeSpan(span)
+    }
+
+    if (detected.isEmpty()) return
+    val urlSpans = target.getSpans(0, target.length, URLSpan::class.java)
+    for (ref in detected) {
+        if (ref.startIndex !in 0 until ref.endIndex || ref.endIndex > target.length) continue
+        val overlapsExplicitLink = urlSpans.any { urlSpan ->
+            val uStart = target.getSpanStart(urlSpan)
+            val uEnd = target.getSpanEnd(urlSpan)
+            ref.startIndex < uEnd && ref.endIndex > uStart
+        }
+        if (!overlapsExplicitLink) {
+            target.setSpan(
+                BibleReferenceSpan(ref),
+                ref.startIndex,
+                ref.endIndex,
+                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
         }
     }
 }
@@ -341,8 +400,9 @@ class RichTextState {
         if (current.isEmpty()) return ""
 
         val temp = SpannableStringBuilder(current)
-        // Strip any legacy BulletSpans before serializing
+        // Strip any legacy BulletSpans and transient BibleReferenceSpans before serializing
         temp.getSpans(0, temp.length, BulletSpan::class.java).forEach { temp.removeSpan(it) }
+        temp.getSpans(0, temp.length, BibleReferenceSpan::class.java).forEach { temp.removeSpan(it) }
 
         // Collect per-line non-normal alignments and replace with zero-width bridge tokens so
         // AlignmentSpan survives HtmlCompat.toHtml/fromHtml without interfering with other spans
@@ -1840,6 +1900,7 @@ class RichTextState {
     ) {
         isProgrammaticChange = true
         try {
+            applyBibleReferenceSpans(content)
             boundEditor?.let { editor ->
                 val current = editor.text
                 if (current != null && current !== content) {
@@ -2053,7 +2114,8 @@ fun RichTextEditor(
     drawingAlpha: Float = 1f,
     onStrokeDrawn: ((pageIndex: Int, normalizedPoints: List<Pair<Float, Float>>, colorArgb: Long, strokeWidthPx: Float, alpha: Float, tool: String) -> Unit)? = null,
     onEraseStroke: ((pageIndex: Int, normalizedX: Float, normalizedY: Float, normalizedRadius: Float) -> Unit)? = null,
-    onScrollChanged: ((scrollX: Int, scrollY: Int) -> Unit)? = null
+    onScrollChanged: ((scrollX: Int, scrollY: Int) -> Unit)? = null,
+    onBibleReferenceClick: ((BibleReference) -> Unit)? = null
 ) {
     val focusManager = LocalFocusManager.current
 
@@ -2080,6 +2142,7 @@ fun RichTextEditor(
                         state.toggleChecklistAtOffset(offset)
                     }
                     onScrollListener = onScrollChanged
+                    this.onBibleReferenceClick = onBibleReferenceClick
                     this.paperStyle = paperStyle
                     this.drawingBlocks = drawingBlocks
                     this.drawingEnabled = drawingEnabled
@@ -2100,9 +2163,12 @@ fun RichTextEditor(
                             insertCount = count
                         }
                         override fun afterTextChanged(s: Editable?) {
-                            if (s != null && insertCount > 0 && !state.isProgrammaticChange) {
-                                val end = (insertStart + insertCount).coerceAtMost(s.length)
-                                state.applyActiveTypingStyle(s, insertStart, end)
+                            if (s != null && !state.isProgrammaticChange) {
+                                if (insertCount > 0) {
+                                    val end = (insertStart + insertCount).coerceAtMost(s.length)
+                                    state.applyActiveTypingStyle(s, insertStart, end)
+                                }
+                                applyBibleReferenceSpans(s)
                             }
                             state.onEditorContentChanged(s, selectionStart, selectionEnd)
                         }
@@ -2141,6 +2207,7 @@ fun RichTextEditor(
                     state.toggleChecklistAtOffset(offset)
                 }
                 editText.onScrollListener = onScrollChanged
+                editText.onBibleReferenceClick = onBibleReferenceClick
                 editText.paperStyle = paperStyle
                 editText.drawingBlocks = drawingBlocks
                 editText.drawingEnabled = drawingEnabled
@@ -2265,6 +2332,7 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
     var onFocusGained: (() -> Unit)? = null
     var onScrollListener: ((Int, Int) -> Unit)? = null
     var onPageBreakAutoInserted: (() -> Unit)? = null
+    var onBibleReferenceClick: ((BibleReference) -> Unit)? = null
 
     var richTextState: RichTextState? = null
 
@@ -2801,7 +2869,8 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
                 // never block parent scrolling; only intercept a tap directly on a URLSpan.
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
-                        if (linksClickable && findUrlSpanAt(event.x, event.y) != null) {
+                        val hasBibleHit = onBibleReferenceClick != null && findBibleReferenceSpanAt(event.x, event.y) != null
+                        if (linksClickable && (hasBibleHit || findUrlSpanAt(event.x, event.y) != null)) {
                             downX = event.x
                             downY = event.y
                             downTime = System.currentTimeMillis()
@@ -2814,6 +2883,12 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
                         val dy = Math.abs(event.y - downY)
                         val dt = System.currentTimeMillis() - downTime
                         if (linksClickable && dx < 24 && dy < 24 && dt < 450) {
+                            if (onBibleReferenceClick != null) {
+                                findBibleReferenceSpanAt(event.x, event.y)?.let { span ->
+                                    onBibleReferenceClick?.invoke(span.reference)
+                                    return true
+                                }
+                            }
                             findUrlSpanAt(event.x, event.y)?.let { span ->
                                 span.onClick(this)
                                 return true
@@ -2824,7 +2899,7 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
                     else -> return false
                 }
             }
-            // Bounded read-only viewport: allow vertical drag scrolling + URLSpan taps without opening keyboard
+            // Bounded read-only viewport: allow vertical drag scrolling + URLSpan/BibleReferenceSpan taps without opening keyboard
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.x
@@ -2851,7 +2926,14 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
                     val dy = Math.abs(event.y - downY)
                     val dt = System.currentTimeMillis() - downTime
                     if (!isDragging && linksClickable && dx < 24 && dy < 24 && dt < 450) {
-                        findUrlSpanAt(event.x, event.y)?.onClick(this)
+                        val bibleSpan = if (onBibleReferenceClick != null) {
+                            findBibleReferenceSpanAt(event.x, event.y)
+                        } else null
+                        if (bibleSpan != null) {
+                            onBibleReferenceClick?.invoke(bibleSpan.reference)
+                        } else {
+                            findUrlSpanAt(event.x, event.y)?.onClick(this)
+                        }
                     }
                     isDragging = false
                     return true
@@ -2937,6 +3019,18 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
                         if (linksClickable && x <= l.getLineRight(line)) {
                             val spanned = text
                             if (spanned != null) {
+                                if (onBibleReferenceClick != null) {
+                                    val bibleSpans = spanned.getSpans(offset, offset, BibleReferenceSpan::class.java)
+                                    val hitBible = bibleSpans.firstOrNull { span ->
+                                        val spanStart = spanned.getSpanStart(span)
+                                        val spanEnd = spanned.getSpanEnd(span)
+                                        offset in spanStart until spanEnd
+                                    }
+                                    if (hitBible != null) {
+                                        onBibleReferenceClick?.invoke(hitBible.reference)
+                                        return true
+                                    }
+                                }
                                 val urlSpans = spanned.getSpans(offset, offset, URLSpan::class.java)
                                 val hitSpan = urlSpans.firstOrNull { span ->
                                     val spanStart = spanned.getSpanStart(span)
@@ -3011,6 +3105,24 @@ internal class RichEditText(context: Context) : AppCompatEditText(context) {
             }
         }
         return super.onTouchEvent(event)
+    }
+
+    private fun findBibleReferenceSpanAt(eventX: Float, eventY: Float): BibleReferenceSpan? {
+        val l = layout ?: return null
+        val spanned = text ?: return null
+        if (spanned.isEmpty()) return null
+        val x = (eventX + scrollX - totalPaddingLeft).coerceAtLeast(0f)
+        val y = (eventY + scrollY - totalPaddingTop).coerceAtLeast(0f)
+        if (y > l.height) return null
+        val line = l.getLineForVertical(y.toInt()).coerceIn(0, (l.lineCount - 1).coerceAtLeast(0))
+        if (x > l.getLineRight(line)) return null
+        val offset = l.getOffsetForHorizontal(line, x).coerceIn(0, spanned.length)
+        val spans = spanned.getSpans(offset, offset, BibleReferenceSpan::class.java)
+        return spans.firstOrNull { span ->
+            val spanStart = spanned.getSpanStart(span)
+            val spanEnd = spanned.getSpanEnd(span)
+            offset in spanStart until spanEnd
+        }
     }
 
     private fun findUrlSpanAt(eventX: Float, eventY: Float): URLSpan? {

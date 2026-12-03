@@ -13,6 +13,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.voicejournal.Screen
+import com.example.voicejournal.bible.ui.BibleBookmarksScreen
+import com.example.voicejournal.bible.ui.BibleHomeScreen
+import com.example.voicejournal.bible.ui.BibleLanguagesScreen
+import com.example.voicejournal.bible.ui.BibleReaderScreen
+import com.example.voicejournal.bible.ui.BibleRoutes
+import com.example.voicejournal.bible.ui.BibleSearchScreen
 import com.example.voicejournal.ui.main.AddVoiceNote.AddVoiceNoteScreen
 import com.example.voicejournal.ui.main.MainScreen
 import com.example.voicejournal.ui.main.SplashScreen
@@ -186,6 +192,56 @@ fun MyAppNavHost(
                 journalIds = itemIds,
                 navController = navController,
             )
+        }
+
+        composable(route = BibleRoutes.HOME) {
+            BibleHomeScreen(navController = navController)
+        }
+
+        composable(
+            route = BibleRoutes.READER_PATTERN,
+            arguments = listOf(
+                navArgument("bookId") {
+                    type = NavType.IntType
+                    defaultValue = 40
+                },
+                navArgument("chapter") {
+                    type = NavType.IntType
+                    defaultValue = 1
+                },
+                navArgument("startVerse") {
+                    type = NavType.IntType
+                    defaultValue = -1
+                },
+                navArgument("endVerse") {
+                    type = NavType.IntType
+                    defaultValue = -1
+                },
+            )
+        ) { entry ->
+            val bookId = entry.arguments?.getInt("bookId") ?: 40
+            val chapter = entry.arguments?.getInt("chapter") ?: 1
+            val startVerse = entry.arguments?.getInt("startVerse") ?: -1
+            val endVerse = entry.arguments?.getInt("endVerse") ?: -1
+            BibleReaderScreen(
+                bookId = bookId,
+                chapter = chapter,
+                startVerse = startVerse,
+                endVerse = endVerse,
+                navController = navController
+            )
+        }
+
+        composable(route = BibleRoutes.BOOKMARKS) {
+            BibleBookmarksScreen(navController = navController)
+        }
+
+        composable(route = BibleRoutes.SEARCH) {
+            BibleSearchScreen(navController = navController)
+        }
+
+        composable(route = BibleRoutes.LANGUAGES) {
+            BibleLanguagesScreen(navController = navController)
         }
 
     }

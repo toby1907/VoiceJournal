@@ -11,6 +11,8 @@
 
 # Keep domain models & JSON-serialized note block types intact under R8
 -keep class com.example.voicejournal.Data.model.** { *; }
+-keep class com.example.voicejournal.bible.data.** { *; }
+-keep class com.example.voicejournal.bible.domain.** { *; }
 -keep class com.example.voicejournal.ui.main.AddVoiceNote.components.Tag { *; }
 
 # Keep Kotlin Metadata & Coroutines internals needed by Hilt / Compose / Room

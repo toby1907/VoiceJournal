@@ -1401,6 +1401,15 @@ fun AddVoiceNoteScreen(
 
                                 editorScrollY = scrollY
 
+                            },
+
+                            onBibleReferenceClick = { bibleRef ->
+                                addVoiceNoteViewModel.onEvent(
+                                    AddEditNoteEvent.EnteredTitle(state.toHtml())
+                                )
+                                navController.navigate(
+                                    com.example.voicejournal.bible.ui.BibleRoutes.fromReference(bibleRef)
+                                )
                             }
 
                         )

@@ -590,7 +590,12 @@ val state by voiceJournalPreviewViewModel.state.collectAsState()
                                         ),
                                         readOnly = true,
                                         paperStyle = NotePaperStyle.fromId(currentNote.paperStyle),
-                                        drawingBlocks = drawingBlocks
+                                        drawingBlocks = drawingBlocks,
+                                        onBibleReferenceClick = { bibleRef ->
+                                            navController.navigate(
+                                                com.example.voicejournal.bible.ui.BibleRoutes.fromReference(bibleRef)
+                                            )
+                                        }
                                     )
 
                                     // Positioned image boxes overlay (read-only)
