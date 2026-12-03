@@ -190,7 +190,19 @@ class AddVoiceNoteViewModel @Inject constructor(
     private var currentActivePageIndex: Int = 0
     private var waitingForNoteHydration: Boolean = false
     private var hasHydratedInitialNote: Boolean = false
+    private var hasEditorDraftHtml: Boolean = false
+    private var editorDraftHtml: String = ""
     private val pendingSelectedImageUris = mutableListOf<String>()
+
+    fun saveEditorDraftHtml(html: String) {
+        hasEditorDraftHtml = true
+        editorDraftHtml = html
+        _noteTitle.value = _noteTitle.value.copy(text = html)
+    }
+
+    fun resolveInitialEditorHtml(initialNavNote: String): String {
+        return if (hasEditorDraftHtml) editorDraftHtml else initialNavNote
+    }
 
 
     init {
@@ -300,10 +312,7 @@ class AddVoiceNoteViewModel @Inject constructor(
     fun onEvent(event: AddEditNoteEvent) {
         when (event) {
             is AddEditNoteEvent.EnteredTitle -> {
-                _noteTitle.value = _noteTitle.value.copy(
-                    text = event.value
-                )
-
+                saveEditorDraftHtml(event.value)
             }
 
             is AddEditNoteEvent.EnteredDate -> {
@@ -1338,6 +1347,7 @@ class AddVoiceNoteViewModel @Inject constructor(
                 if (savedId > 0L) {
                     currentNoteId = savedId.toInt()
                 }
+                saveEditorDraftHtml(note)
                 settingsRepository.removeSelectedUris()
                 if (navigate) {
                     _eventFlow.emit(UiEvent.SaveNote)

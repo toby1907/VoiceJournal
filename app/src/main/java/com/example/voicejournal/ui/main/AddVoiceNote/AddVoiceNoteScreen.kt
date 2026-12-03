@@ -298,16 +298,22 @@ fun AddVoiceNoteScreen(
 
 
 
+   var didInitializeEditor by remember { mutableStateOf(false) }
+
    LaunchedEffect(Unit) {
+       val initialHtml = addVoiceNoteViewModel.resolveInitialEditorHtml(note)
+       state.setHtml(initialHtml)
+       didInitializeEditor = true
+       addVoiceNoteViewModel.refreshBlocksFromCurrentNote(state.toHtml())
+       Log.d("htmlString", initialHtml)
+   }
 
-      // val titleState = addVoiceNoteViewModel.noteTitle.value.text
-
-       state.setHtml(note)
-
-      addVoiceNoteViewModel.refreshBlocksFromCurrentNote(state.toHtml())
-
-      Log.d("htmlString", note)
-
+   DisposableEffect(Unit) {
+       onDispose {
+           if (didInitializeEditor) {
+               addVoiceNoteViewModel.saveEditorDraftHtml(state.toHtml())
+           }
+       }
    }
 
 
@@ -1404,9 +1410,7 @@ fun AddVoiceNoteScreen(
                             },
 
                             onBibleReferenceClick = { bibleRef ->
-                                addVoiceNoteViewModel.onEvent(
-                                    AddEditNoteEvent.EnteredTitle(state.toHtml())
-                                )
+                                addVoiceNoteViewModel.saveEditorDraftHtml(state.toHtml())
                                 navController.navigate(
                                     com.example.voicejournal.bible.ui.BibleRoutes.fromReference(bibleRef)
                                 )
@@ -1633,6 +1637,8 @@ fun AddVoiceNoteScreen(
                 onApply = { template ->
 
                     state.setHtml(template.titleHtml)
+
+                    addVoiceNoteViewModel.saveEditorDraftHtml(state.toHtml())
 
                     addVoiceNoteViewModel.onEvent(AddEditNoteEvent.EnteredContent(template.body))
 

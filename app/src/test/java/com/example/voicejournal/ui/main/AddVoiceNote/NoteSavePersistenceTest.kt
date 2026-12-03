@@ -487,4 +487,35 @@ class NoteSavePersistenceTest {
         assertEquals("", viewModel.noteFileName.value.text)
         assertEquals(0, viewModel.voicePlaybackState.value.durationMs)
     }
+
+    @Test
+    fun editorDraftHtml_survivesNavigationToBibleAndBack_forNewAndExistingNotes() {
+        // 1. Brand-new note: nav arg is "", user types Rom4:4, taps Bible link, navigates back
+        val newNoteVm = createViewModel()
+        assertEquals("", newNoteVm.resolveInitialEditorHtml(""))
+
+        val editorBeforeNav = com.example.voicejournal.ui.common.richeditor.RichTextState()
+        editorBeforeNav.setText("Study Rom4:4 tonight")
+        newNoteVm.saveEditorDraftHtml(editorBeforeNav.toHtml())
+
+        val restoredHtml = newNoteVm.resolveInitialEditorHtml("")
+        val editorAfterBack = com.example.voicejournal.ui.common.richeditor.RichTextState()
+        editorAfterBack.setHtml(restoredHtml)
+        assertTrue(
+            "Returning from BibleReaderScreen must preserve typed Rom4:4 draft",
+            editorAfterBack.annotatedString.text.contains("Study Rom4:4 tonight")
+        )
+
+        // 2. Existing note: nav arg has old HTML, user appends John 3:16, navigates to Bible and back
+        val existingVm = createViewModel()
+        val staleNavArg = "<p>Original note</p>"
+        assertEquals(staleNavArg, existingVm.resolveInitialEditorHtml(staleNavArg))
+
+        existingVm.saveEditorDraftHtml("<p>Original note and John 3:16</p>")
+        assertEquals("<p>Original note and John 3:16</p>", existingVm.resolveInitialEditorHtml(staleNavArg))
+
+        // 3. Explicit cleared draft stays empty rather than reverting to stale nav arg
+        existingVm.saveEditorDraftHtml("")
+        assertEquals("", existingVm.resolveInitialEditorHtml(staleNavArg))
+    }
 }
