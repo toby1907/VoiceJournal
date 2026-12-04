@@ -8,6 +8,10 @@ import androidx.room.Room
 import com.example.voicejournal.Data.SettingsRepository
 import com.example.voicejournal.Data.VoiceJournalDatabase
 import com.example.voicejournal.Data.VoiceJournalRepositoryImpl
+import com.example.voicejournal.bible.data.BibleOfflineDatabaseHelper
+import com.example.voicejournal.bible.data.BiblePreferencesRepository
+import com.example.voicejournal.bible.data.BibleRepository
+import com.example.voicejournal.bible.data.BibleUserDatabase
 import com.example.voicejournal.core.AudioPlayer
 import com.example.voicejournal.core.AudioPlayerImpl
 import com.example.voicejournal.core.AudioRecorder
@@ -41,17 +45,17 @@ class AppModule {
         return VoiceJournalRepositoryImpl(db.voiceJournalDao())
     }
 
-        @Provides
-        @Singleton
-        fun provideDataStore(@ApplicationContext context: Context): DataStore<Preferences> {
-            return context.dataStore
-        }
+    @Provides
+    @Singleton
+    fun provideDataStore(@ApplicationContext context: Context): DataStore<Preferences> {
+        return context.dataStore
+    }
 
-        @Provides
-        @Singleton
-        fun provideSettingsRepository(dataStore: DataStore<Preferences>): SettingsRepository {
-            return SettingsRepository(dataStore)
-        }
+    @Provides
+    @Singleton
+    fun provideSettingsRepository(dataStore: DataStore<Preferences>): SettingsRepository {
+        return SettingsRepository(dataStore)
+    }
 
     @Provides
     @Singleton
@@ -59,13 +63,37 @@ class AppModule {
         return AudioRecorderImpl()
     }
 
-
     @Provides
     @Singleton
     fun provideAudioPlayer(): AudioPlayer {
         return AudioPlayerImpl()
     }
 
+    @Provides
+    @Singleton
+    fun provideBibleOfflineDatabaseHelper(@ApplicationContext context: Context): BibleOfflineDatabaseHelper {
+        return BibleOfflineDatabaseHelper(context)
+    }
 
+    @Provides
+    @Singleton
+    fun provideBibleUserDatabase(@ApplicationContext context: Context): BibleUserDatabase {
+        return BibleUserDatabase.getInstance(context)
+    }
 
+    @Provides
+    @Singleton
+    fun provideBiblePreferencesRepository(@ApplicationContext context: Context): BiblePreferencesRepository {
+        return BiblePreferencesRepository(context)
+    }
+
+    @Provides
+    @Singleton
+    fun provideBibleRepository(
+        offlineDb: BibleOfflineDatabaseHelper,
+        userDb: BibleUserDatabase,
+        prefsRepo: BiblePreferencesRepository
+    ): BibleRepository {
+        return BibleRepository(offlineDb, userDb.bibleUserDao(), prefsRepo)
+    }
 }

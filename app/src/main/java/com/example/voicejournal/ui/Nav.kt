@@ -13,10 +13,17 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.voicejournal.Screen
+import com.example.voicejournal.bible.ui.BibleBookmarksScreen
+import com.example.voicejournal.bible.ui.BibleHomeScreen
+import com.example.voicejournal.bible.ui.BibleLanguagesScreen
+import com.example.voicejournal.bible.ui.BibleReaderScreen
+import com.example.voicejournal.bible.ui.BibleRoutes
+import com.example.voicejournal.bible.ui.BibleSearchScreen
 import com.example.voicejournal.ui.main.AddVoiceNote.AddVoiceNoteScreen
 import com.example.voicejournal.ui.main.MainScreen
 import com.example.voicejournal.ui.main.SplashScreen
 import com.example.voicejournal.ui.main.calendar.JournalPreviewScreen
+import com.example.voicejournal.ui.main.calendar.parseCalendarItemIds
 import com.example.voicejournal.ui.main.camera.CameraScreen
 import com.example.voicejournal.ui.main.gallery.GalleryScreen
 import com.example.voicejournal.ui.main.mainScreen.VoiceNoteViewModel
@@ -55,7 +62,7 @@ fun MyAppNavHost(
         }
         composable(
             route = Screen.AddEditNoteScreen.route +
-                    "?noteId={noteId}&noteColor={noteColor}&note={note}",
+                    "?noteId={noteId}&noteColor={noteColor}&note={note}&initialDateMillis={initialDateMillis}",
             arguments = listOf(
                 navArgument(
                     name = "noteId"
@@ -74,6 +81,12 @@ fun MyAppNavHost(
                 ) {
                     type = NavType.StringType
                     defaultValue = ""
+                },
+                navArgument(
+                    name = "initialDateMillis"
+                ) {
+                    type = NavType.LongType
+                    defaultValue = -1L
                 },
             )
         ) { entry ->
@@ -116,16 +129,9 @@ fun MyAppNavHost(
             )
             ) { entry ->
             val color = entry.arguments?.getInt("noteColor") ?: -1
-            GalleryScreen(navController = navController,
-                onClick = {
-                navController.navigate(Screen.AddEditNoteScreen.route){
-                    popUpTo("gallery") {
-                        inclusive = true
-                    }
-                }
-                          },
+            GalleryScreen(
+                navController = navController,
                 noteColor = color
-
             )
         }
         composable("camera") {
@@ -180,13 +186,62 @@ fun MyAppNavHost(
                 }
             )
         ) {backStackEntry ->
-            val itemIds = backStackEntry.arguments?.getString("itemIds")?.split(",")
-                ?.map { it.trim().toInt() }
+            val itemIds = parseCalendarItemIds(backStackEntry.arguments?.getString("itemIds"))
 
             JournalPreviewScreen(
                 journalIds = itemIds,
                 navController = navController,
-                )
+            )
+        }
+
+        composable(route = BibleRoutes.HOME) {
+            BibleHomeScreen(navController = navController)
+        }
+
+        composable(
+            route = BibleRoutes.READER_PATTERN,
+            arguments = listOf(
+                navArgument("bookId") {
+                    type = NavType.IntType
+                    defaultValue = 40
+                },
+                navArgument("chapter") {
+                    type = NavType.IntType
+                    defaultValue = 1
+                },
+                navArgument("startVerse") {
+                    type = NavType.IntType
+                    defaultValue = -1
+                },
+                navArgument("endVerse") {
+                    type = NavType.IntType
+                    defaultValue = -1
+                },
+            )
+        ) { entry ->
+            val bookId = entry.arguments?.getInt("bookId") ?: 40
+            val chapter = entry.arguments?.getInt("chapter") ?: 1
+            val startVerse = entry.arguments?.getInt("startVerse") ?: -1
+            val endVerse = entry.arguments?.getInt("endVerse") ?: -1
+            BibleReaderScreen(
+                bookId = bookId,
+                chapter = chapter,
+                startVerse = startVerse,
+                endVerse = endVerse,
+                navController = navController
+            )
+        }
+
+        composable(route = BibleRoutes.BOOKMARKS) {
+            BibleBookmarksScreen(navController = navController)
+        }
+
+        composable(route = BibleRoutes.SEARCH) {
+            BibleSearchScreen(navController = navController)
+        }
+
+        composable(route = BibleRoutes.LANGUAGES) {
+            BibleLanguagesScreen(navController = navController)
         }
 
     }
