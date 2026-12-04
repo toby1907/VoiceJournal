@@ -10,11 +10,11 @@
 -dontwarn androidx.room.paging.**
 
 # Keep domain models & JSON-serialized note block types intact under R8
--keep class com.example.voicejournal.Data.model.** { *; }
--keep class com.example.voicejournal.Data.export.** { *; }
--keep class com.example.voicejournal.bible.data.** { *; }
--keep class com.example.voicejournal.bible.domain.** { *; }
--keep class com.example.voicejournal.ui.main.AddVoiceNote.components.Tag { *; }
+-keep class com.toby1907.jorie.Data.model.** { *; }
+-keep class com.toby1907.jorie.Data.export.** { *; }
+-keep class com.toby1907.jorie.bible.data.** { *; }
+-keep class com.toby1907.jorie.bible.domain.** { *; }
+-keep class com.toby1907.jorie.ui.main.AddVoiceNote.components.Tag { *; }
 -keep class androidx.core.content.FileProvider { *; }
 
 # Keep Kotlin Metadata & Coroutines internals needed by Hilt / Compose / Room
