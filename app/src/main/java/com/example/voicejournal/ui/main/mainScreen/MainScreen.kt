@@ -231,6 +231,7 @@ fun ContentMain(
                             navController = navController,
                             notes = filteredHomeNotes,
                             allNotes = voiceNotesList,
+                            isLoading = voiceNotes.isLoading,
                             selectedFolder = selectedFolder,
                             onClearFolder = { selectedFolder = null },
                             onCreateNote = onNavigateToAddVoice
@@ -409,6 +410,7 @@ fun NoteListScreen(
     navController: NavController,
     notes: List<VoiceJournal>,
     allNotes: List<VoiceJournal> = notes,
+    isLoading: Boolean = false,
     selectedFolder: String? = null,
     onClearFolder: (() -> Unit)? = null,
     onCreateNote: (() -> Unit)? = null,
@@ -417,6 +419,7 @@ fun NoteListScreen(
         journals = notes,
         navController = navController,
         allNotes = allNotes,
+        isLoading = isLoading,
         selectedFolder = selectedFolder,
         onClearFolder = onClearFolder,
         onCreateNote = onCreateNote,

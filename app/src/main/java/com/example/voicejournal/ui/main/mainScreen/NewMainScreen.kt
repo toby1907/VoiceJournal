@@ -2,6 +2,11 @@ package com.example.voicejournal.ui.main.mainScreen
 
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -164,6 +169,7 @@ fun NoteList(
     navController: NavController,
     modifier: Modifier = Modifier,
     allNotes: List<VoiceJournal> = journals,
+    isLoading: Boolean = false,
     selectedFolder: String? = null,
     onClearFolder: (() -> Unit)? = null,
     onCreateNote: (() -> Unit)? = null,
@@ -171,6 +177,7 @@ fun NoteList(
     NoteListContent(
         journals = journals,
         modifier = modifier,
+        isLoading = isLoading,
         selectedFolder = selectedFolder,
         onClearFolder = onClearFolder,
         onCreateNote = onCreateNote,
@@ -185,12 +192,18 @@ fun NoteListContent(
     journals: List<VoiceJournal>,
     onOpenJournal: (VoiceJournal) -> Unit,
     modifier: Modifier = Modifier,
+    isLoading: Boolean = false,
     selectedFolder: String? = null,
     onClearFolder: (() -> Unit)? = null,
     onCreateNote: (() -> Unit)? = null,
     today: LocalDate = remember { LocalDate.now() },
     zoneId: ZoneId = remember { ZoneId.systemDefault() },
 ) {
+    if (isLoading) {
+        HomeLoadingState(modifier = modifier)
+        return
+    }
+
     var activeFilter by remember { mutableStateOf(HomeQuickFilter.ALL) }
 
     val filteredJournals = remember(journals, activeFilter) {
@@ -524,6 +537,135 @@ private fun HomeEmptyStateCard(
                         text = "Create first entry",
                         fontWeight = FontWeight.SemiBold
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeLoadingState(
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "home_loading_pulse")
+    val pulseAlpha by transition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 0.90f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "skeleton_alpha"
+    )
+    val shimmerColor = Variables.SchemesPrimaryContainer.copy(alpha = pulseAlpha)
+    val subtleShimmerColor = Variables.SchemesPrimaryContainer.copy(alpha = pulseAlpha * 0.65f)
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Transparent)
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp)
+            .testTag("home_loading_state"),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Skeleton filter chips row
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf(64.dp, 82.dp, 88.dp, 96.dp).forEach { chipWidth ->
+                Box(
+                    modifier = Modifier
+                        .width(chipWidth)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(shimmerColor)
+                )
+            }
+        }
+
+        // Skeleton date group header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(128.dp)
+                    .height(16.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(shimmerColor)
+            )
+            Box(
+                modifier = Modifier
+                    .width(56.dp)
+                    .height(20.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(subtleShimmerColor)
+            )
+        }
+
+        // Skeleton grouped notes card
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            color = Variables.SchemesSurface.copy(alpha = 0.96f),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            border = BorderStroke(1.dp, Variables.SchemesPrimaryContainer)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                repeat(3) { index ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(shimmerColor)
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.62f)
+                                    .height(14.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(shimmerColor)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.88f)
+                                    .height(11.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(subtleShimmerColor)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .width(44.dp)
+                                .height(22.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(subtleShimmerColor)
+                        )
+                    }
+                    if (index < 2) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.75.dp,
+                            color = Variables.SchemesPrimaryContainer
+                        )
+                    }
                 }
             }
         }

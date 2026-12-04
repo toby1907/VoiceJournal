@@ -87,6 +87,8 @@ class BibleModuleFlowTest {
         }
 
         composeRule.onNodeWithTag("bible_home_title").assertIsDisplayed()
+        composeRule.onNodeWithTag("bible_hero_logo").assertIsDisplayed()
+        composeRule.onNodeWithText("WEB · Offline Bible").assertIsDisplayed()
         composeRule.onNodeWithText("Genesis").assertIsDisplayed()
 
         // Switch to New Testament

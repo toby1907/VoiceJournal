@@ -396,4 +396,38 @@ class MainScreenHomeTest {
         )
         assertEquals(0, spansAfterDisable.size)
     }
+
+    @Test
+    fun noteListContent_whileLoading_showsSkeletonAndNeverFlashesEmptyState() {
+        val today = LocalDate.of(2026, 11, 27)
+        val loadedNote = sampleNote(id = 42, date = today, heading = "Loaded Entry")
+        var loading by androidx.compose.runtime.mutableStateOf(true)
+        var notes by androidx.compose.runtime.mutableStateOf<List<VoiceJournal>>(emptyList())
+
+        composeRule.setContent {
+            MaterialTheme {
+                NoteListContent(
+                    journals = notes,
+                    isLoading = loading,
+                    onOpenJournal = {},
+                    today = today,
+                    zoneId = utcZone
+                )
+            }
+        }
+
+        // While loading -> skeleton is shown and empty state must NOT appear
+        composeRule.onNodeWithTag("home_loading_state").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_empty_state_card").assertDoesNotExist()
+        composeRule.onNodeWithText("Your journal awaits").assertDoesNotExist()
+
+        // Once Room emits notes and clears isLoading -> notes render directly without empty state
+        composeRule.runOnIdle {
+            notes = listOf(loadedNote)
+            loading = false
+        }
+        composeRule.onNodeWithTag("home_loading_state").assertDoesNotExist()
+        composeRule.onNodeWithTag("home_empty_state_card").assertDoesNotExist()
+        composeRule.onNodeWithText("Loaded Entry").assertIsDisplayed()
+    }
 }

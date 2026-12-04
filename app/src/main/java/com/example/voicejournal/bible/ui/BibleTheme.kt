@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -131,7 +133,8 @@ fun BibleTopBarContainer(
 }
 
 /**
- * Custom vector emblem matching the Figma open-book & cross graphic on HomeScreen & NavigationDrawer.
+ * Editorial open-Bible & cross medallion emblem for Bible Home & Navigation Drawer.
+ * Scales cleanly from compact drawer badges (34dp) to the main hero crest (112dp+).
  */
 @Composable
 fun BibleCrossLogo(
@@ -141,83 +144,222 @@ fun BibleCrossLogo(
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
-        val strokeW = (w * 0.032f).coerceAtLeast(2.2f)
-        val olive = BibleTheme.LogoOlive
+        val cx = w * 0.50f
+        val showFineDetail = w >= 110f
 
-        // Subtle soft shadow behind cross
-        drawLine(
-            color = olive.copy(alpha = 0.14f),
-            start = Offset(w * 0.54f, h * 0.42f),
-            end = Offset(w * 0.68f, h * 0.30f),
-            strokeWidth = strokeW * 3.8f,
-            cap = StrokeCap.Round
+        val goldHighlight = Color(0xFFD69F4C)
+        val warmGold = Color(0xFFB57A25)
+        val umber = BibleTheme.PrimaryUmber
+        val umberDark = BibleTheme.PrimaryUmberDark
+        val ivoryPage = Color(0xFFFFFCF7)
+        val pageShade = Color(0xFFF6E6D3)
+        val ribbonRed = BibleTheme.WordsOfJesusRed
+
+        // 1. Soft radial parchment-gold halo behind emblem
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    BibleTheme.SoftPeach.copy(alpha = 0.85f),
+                    BibleTheme.SoftPeach.copy(alpha = 0.28f),
+                    Color.Transparent
+                ),
+                center = Offset(cx, h * 0.46f),
+                radius = w * 0.50f
+            ),
+            radius = w * 0.50f,
+            center = Offset(cx, h * 0.46f)
         )
 
-        // Vertical beam of cross
-        drawLine(
-            color = olive,
-            start = Offset(w * 0.50f, h * 0.10f),
-            end = Offset(w * 0.50f, h * 0.78f),
-            strokeWidth = strokeW,
-            cap = StrokeCap.Round
+        // Delicate outer crest ring when shown at hero size
+        if (showFineDetail) {
+            drawCircle(
+                color = BibleTheme.WarmBorder.copy(alpha = 0.72f),
+                radius = w * 0.465f,
+                center = Offset(cx, h * 0.49f),
+                style = Stroke(width = (w * 0.011f).coerceAtLeast(1.2f))
+            )
+            drawCircle(
+                color = goldHighlight.copy(alpha = 0.22f),
+                radius = w * 0.43f,
+                center = Offset(cx, h * 0.49f),
+                style = Stroke(width = (w * 0.006f).coerceAtLeast(0.8f))
+            )
+        }
+
+        // 2. Subtle warm light rays radiating behind the cross intersection
+        val rayOrigin = Offset(cx, h * 0.31f)
+        val rayStroke = (w * 0.014f).coerceAtLeast(1.2f)
+        val rayAngles = listOf(-145.0, -115.0, -65.0, -35.0, 20.0, 160.0)
+        for (deg in rayAngles) {
+            val rad = Math.toRadians(deg)
+            val innerR = w * 0.12f
+            val outerR = w * 0.26f
+            drawLine(
+                color = goldHighlight.copy(alpha = 0.38f),
+                start = Offset(
+                    rayOrigin.x + (kotlin.math.cos(rad) * innerR).toFloat(),
+                    rayOrigin.y + (kotlin.math.sin(rad) * innerR).toFloat()
+                ),
+                end = Offset(
+                    rayOrigin.x + (kotlin.math.cos(rad) * outerR).toFloat(),
+                    rayOrigin.y + (kotlin.math.sin(rad) * outerR).toFloat()
+                ),
+                strokeWidth = rayStroke,
+                cap = StrokeCap.Round
+            )
+        }
+
+        // 3. Sculpted classic cross rising cleanly from behind the open spine
+        val crossBrush = Brush.verticalGradient(
+            colors = listOf(warmGold, umber, umberDark),
+            startY = h * 0.13f,
+            endY = h * 0.64f
+        )
+        val vBarW = w * 0.088f
+        val hBarH = h * 0.082f
+        val cornerR = CornerRadius(w * 0.022f, w * 0.022f)
+
+        // Vertical beam
+        drawRoundRect(
+            brush = crossBrush,
+            topLeft = Offset(cx - vBarW / 2f, h * 0.13f),
+            size = Size(vBarW, h * 0.50f),
+            cornerRadius = cornerR
+        )
+        // Horizontal beam
+        drawRoundRect(
+            brush = crossBrush,
+            topLeft = Offset(cx - w * 0.175f, h * 0.275f),
+            size = Size(w * 0.35f, hBarH),
+            cornerRadius = cornerR
         )
 
-        // Horizontal beam of cross
-        drawLine(
-            color = olive,
-            start = Offset(w * 0.30f, h * 0.28f),
-            end = Offset(w * 0.70f, h * 0.28f),
-            strokeWidth = strokeW,
-            cap = StrokeCap.Round
-        )
+        // Inner gold highlight line inside cross for tactile depth
+        if (showFineDetail) {
+            val innerStroke = (w * 0.011f).coerceAtLeast(1.1f)
+            drawLine(
+                color = goldHighlight.copy(alpha = 0.55f),
+                start = Offset(cx, h * 0.16f),
+                end = Offset(cx, h * 0.56f),
+                strokeWidth = innerStroke,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = goldHighlight.copy(alpha = 0.55f),
+                start = Offset(cx - w * 0.145f, h * 0.316f),
+                end = Offset(cx + w * 0.145f, h * 0.316f),
+                strokeWidth = innerStroke,
+                cap = StrokeCap.Round
+            )
+        }
 
-        // Open book pages (left fan)
-        val leftBook = Path().apply {
-            moveTo(w * 0.46f, h * 0.80f)
-            lineTo(w * 0.18f, h * 0.67f)
-            lineTo(w * 0.14f, h * 0.83f)
+        // 4. Hardcover book binding cradle beneath open pages
+        val bindingStroke = (w * 0.026f).coerceAtLeast(2.0f)
+        val bindingPath = Path().apply {
+            moveTo(w * 0.13f, h * 0.77f)
+            quadraticBezierTo(w * 0.31f, h * 0.74f, cx, h * 0.815f)
+            quadraticBezierTo(w * 0.69f, h * 0.74f, w * 0.87f, h * 0.77f)
+            lineTo(w * 0.855f, h * 0.815f)
+            quadraticBezierTo(w * 0.69f, h * 0.785f, cx, h * 0.855f)
+            quadraticBezierTo(w * 0.31f, h * 0.785f, w * 0.145f, h * 0.815f)
             close()
         }
-        drawPath(
-            path = leftBook,
-            color = olive,
-            style = Stroke(width = strokeW * 0.85f, join = StrokeJoin.Round)
-        )
-        drawLine(
-            color = olive,
-            start = Offset(w * 0.44f, h * 0.78f),
-            end = Offset(w * 0.16f, h * 0.75f),
-            strokeWidth = strokeW * 0.75f,
-            cap = StrokeCap.Round
-        )
+        drawPath(path = bindingPath, color = umberDark)
 
-        // Open book pages (right fan)
-        val rightBook = Path().apply {
-            moveTo(w * 0.54f, h * 0.80f)
-            lineTo(w * 0.82f, h * 0.67f)
-            lineTo(w * 0.86f, h * 0.83f)
+        // 5. Layered underside page thickness (soft warm cream shadow)
+        val pageThicknessPath = Path().apply {
+            moveTo(cx, h * 0.805f)
+            cubicTo(w * 0.40f, h * 0.72f, w * 0.25f, h * 0.72f, w * 0.155f, h * 0.755f)
+            lineTo(w * 0.175f, h * 0.69f)
+            cubicTo(w * 0.28f, h * 0.66f, w * 0.42f, h * 0.67f, cx, h * 0.75f)
+            cubicTo(w * 0.58f, h * 0.67f, w * 0.72f, h * 0.66f, w * 0.825f, h * 0.69f)
+            lineTo(w * 0.845f, h * 0.755f)
+            cubicTo(w * 0.75f, h * 0.72f, w * 0.60f, h * 0.72f, cx, h * 0.805f)
             close()
         }
+        drawPath(path = pageThicknessPath, color = pageShade)
         drawPath(
-            path = rightBook,
-            color = olive,
-            style = Stroke(width = strokeW * 0.85f, join = StrokeJoin.Round)
+            path = pageThicknessPath,
+            color = BibleTheme.WarmBorder,
+            style = Stroke(width = (w * 0.012f).coerceAtLeast(1.0f), join = StrokeJoin.Round)
         )
+
+        // 6. Open front scripture pages (gracefully arched ivory spread)
+        val pageOutlineStroke = (w * 0.022f).coerceAtLeast(1.6f)
+        val leftPage = Path().apply {
+            moveTo(cx, h * 0.755f)
+            cubicTo(w * 0.41f, h * 0.675f, w * 0.28f, h * 0.68f, w * 0.175f, h * 0.715f)
+            lineTo(w * 0.21f, h * 0.56f)
+            cubicTo(w * 0.31f, h * 0.535f, w * 0.425f, h * 0.55f, cx, h * 0.625f)
+            close()
+        }
+        val rightPage = Path().apply {
+            moveTo(cx, h * 0.755f)
+            cubicTo(w * 0.59f, h * 0.675f, w * 0.72f, h * 0.68f, w * 0.825f, h * 0.715f)
+            lineTo(w * 0.79f, h * 0.56f)
+            cubicTo(w * 0.69f, h * 0.535f, w * 0.575f, h * 0.55f, cx, h * 0.625f)
+            close()
+        }
+
+        drawPath(path = leftPage, color = ivoryPage)
+        drawPath(path = rightPage, color = ivoryPage)
+
+        // Subtle gutter shadow down center spine
         drawLine(
-            color = olive,
-            start = Offset(w * 0.56f, h * 0.78f),
-            end = Offset(w * 0.84f, h * 0.75f),
-            strokeWidth = strokeW * 0.75f,
+            color = BibleTheme.WarmBorder.copy(alpha = 0.85f),
+            start = Offset(cx, h * 0.625f),
+            end = Offset(cx, h * 0.755f),
+            strokeWidth = (w * 0.020f).coerceAtLeast(1.4f),
             cap = StrokeCap.Round
         )
 
-        // Book base line
-        drawLine(
-            color = olive,
-            start = Offset(w * 0.12f, h * 0.89f),
-            end = Offset(w * 0.88f, h * 0.89f),
-            strokeWidth = strokeW,
-            cap = StrokeCap.Round
+        // Subtle curved scripture text hints on open pages at larger sizes
+        if (showFineDetail) {
+            val textLineColor = BibleTheme.WarmBorder.copy(alpha = 0.85f)
+            val textLineStroke = (w * 0.011f).coerceAtLeast(1.0f)
+            val lineOffsets = listOf(0.038f, 0.075f, 0.112f)
+            for (dy in lineOffsets) {
+                val leftLine = Path().apply {
+                    moveTo(w * 0.245f, h * (0.575f + dy))
+                    quadraticBezierTo(w * 0.35f, h * (0.565f + dy), w * 0.445f, h * (0.615f + dy))
+                }
+                val rightLine = Path().apply {
+                    moveTo(w * 0.555f, h * (0.615f + dy))
+                    quadraticBezierTo(w * 0.65f, h * (0.565f + dy), w * 0.755f, h * (0.575f + dy))
+                }
+                drawPath(leftLine, color = textLineColor, style = Stroke(width = textLineStroke, cap = StrokeCap.Round))
+                drawPath(rightLine, color = textLineColor, style = Stroke(width = textLineStroke, cap = StrokeCap.Round))
+            }
+        }
+
+        // Crisp umber outlines for open pages
+        drawPath(
+            path = leftPage,
+            color = umber,
+            style = Stroke(width = pageOutlineStroke, join = StrokeJoin.Round)
+        )
+        drawPath(
+            path = rightPage,
+            color = umber,
+            style = Stroke(width = pageOutlineStroke, join = StrokeJoin.Round)
+        )
+
+        // 7. Classic crimson ribbon bookmark draping from the spine with notched tail
+        val ribbonPath = Path().apply {
+            moveTo(cx - w * 0.028f, h * 0.765f)
+            lineTo(cx + w * 0.028f, h * 0.765f)
+            lineTo(cx + w * 0.028f, h * 0.915f)
+            lineTo(cx, h * 0.885f)
+            lineTo(cx - w * 0.028f, h * 0.915f)
+            close()
+        }
+        drawPath(path = ribbonPath, color = ribbonRed)
+
+        // Center spine clasp dot
+        drawCircle(
+            color = umber,
+            radius = bindingStroke * 0.65f,
+            center = Offset(cx, h * 0.765f)
         )
     }
 }

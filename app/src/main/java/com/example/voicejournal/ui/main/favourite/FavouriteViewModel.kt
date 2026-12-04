@@ -15,7 +15,7 @@ import javax.inject.Inject
 @HiltViewModel
 class FavouriteViewModel @Inject constructor(private val voiceJournalRepository: VoiceJournalRepositoryImpl) : ViewModel() {
 
-    private val _state = mutableStateOf(NotesState())
+    private val _state = mutableStateOf(NotesState(isLoading = true))
     val state: State<NotesState> =_state
 
     private val _filter = MutableLiveData<Boolean>()
@@ -73,8 +73,9 @@ class FavouriteViewModel @Inject constructor(private val voiceJournalRepository:
                     )
                 }*/
                 .collect{
-                    _state.value= NotesState(
-                        notes = it
+                    _state.value = NotesState(
+                        notes = it,
+                        isLoading = false
                     )
                 }
         }

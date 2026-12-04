@@ -399,13 +399,33 @@ fun BibleHomeContent(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item(key = "bible_emblem") {
-                        Box(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 12.dp, bottom = 14.dp),
-                            contentAlignment = Alignment.Center
+                                .padding(top = 8.dp, bottom = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            BibleCrossLogo(size = 112.dp)
+                            BibleCrossLogo(
+                                size = 122.dp,
+                                modifier = Modifier.testTag("bible_hero_logo")
+                            )
+                            Surface(
+                                onClick = onOpenLanguages,
+                                shape = RoundedCornerShape(999.dp),
+                                color = BibleTheme.MutedCream,
+                                border = BorderStroke(1.dp, BibleTheme.WarmBorder)
+                            ) {
+                                Text(
+                                    text = "$translationShortName · Offline Bible",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        letterSpacing = 0.4.sp,
+                                        color = BibleTheme.PrimaryUmber
+                                    ),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                )
+                            }
                         }
                     }
 
