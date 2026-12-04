@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <include domain="database" path="." />
+    <exclude domain="database" path="bible_offline_v1.db" />
+    <exclude domain="database" path="bible_offline_v2.db" />
     <include domain="sharedpref" path="." />
     <include domain="file" path="datastore/" />
 </full-backup-content>

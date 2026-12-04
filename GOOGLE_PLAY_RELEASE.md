@@ -9,7 +9,11 @@ This checklist covers generating your upload keystore, building a signed Android
 - **Version:** `1.0.0` (`versionCode = 1`, overrideable via `-PversionCode=2 -PversionName=1.0.1`)
 - **R8 Code Minification & Resource Shrinking:** Enabled in `release` (`app/proguard-rules.pro`)
 - **Native Debug Symbols:** Included automatically (`debugSymbolLevel = 'FULL'`)
+- **Auto Backup Rules:** Backs up user notes, bookmarks, and preferences while excluding static offline Bible SQLite assets (`backup_rules.xml`, `data_extraction_rules.xml`)
 - **Store Hi-Res Icon (512×512 PNG):** `play-store-assets/jorie-icon-512.png`
+- **Feature Graphic (1024×500 PNG):** `play-store-assets/jorie-feature-graphic-1024x500.png`
+- **Ready-to-Paste Listing Copy & Data Safety Answers:** `play-store-assets/PLAY_STORE_LISTING.md`
+- **Privacy Policy (GitHub Pages ready):** `docs/privacy-policy.html` & `PRIVACY_POLICY.md`
 
 ---
 
@@ -67,15 +71,17 @@ Upload artifacts generated:
 
 ## 5. Google Play Console Checklist
 1. **Play App Signing:** Opt in when creating the app so Google manages the distribution key and your keystore serves as the upload key.
-2. **Privacy Policy URL:** Required for any app using `RECORD_AUDIO` or `CAMERA`. Host a clear privacy policy stating that Jorie stores journal entries, voice recordings, and photos locally on the user's device and does not collect or sell personal data.
-3. **Data Safety Form:** Declare that Jorie does not collect or share user data with third parties (all data remains on-device).
+2. **Privacy Policy URL:** Enable GitHub Pages (`Settings → Pages → Deploy from branch: main /docs`) and enter:
+   `https://toby1907.github.io/VoiceJournal/privacy-policy.html`
+3. **Data Safety Form:** Declare that Jorie does **not** collect or share user data with third parties (all entries, audio memos, photos, and optional Bible bookmarks stay on-device). See `play-store-assets/PLAY_STORE_LISTING.md` for copy-ready answers.
 4. **Permissions Declaration:**
    - `RECORD_AUDIO`: Used strictly when the user taps Record to attach a voice memo to a journal entry.
    - `CAMERA`: Used when the user captures a photo to insert into a journal entry.
-   - `READ_MEDIA_IMAGES` / `READ_MEDIA_VISUAL_USER_SELECTED`: Used by Jorie's multi-select in-app gallery to attach photos to journal pages.
-5. **Store Listing Assets:**
+   - `READ_MEDIA_IMAGES` / `READ_MEDIA_VISUAL_USER_SELECTED`: Used by Jorie's multi-select in-app gallery to attach photos to journal pages. *(Note: If Play review requests Android Photo Picker migration for `READ_MEDIA_IMAGES`, Jorie can be switched to `ActivityResultContracts.PickMultipleVisualMedia`.)*
+5. **Store Listing Assets & Copy:**
+   - Copy/paste title, short/full description, and release notes from `play-store-assets/PLAY_STORE_LISTING.md`
    - App icon: `play-store-assets/jorie-icon-512.png` (512×512 PNG)
-   - Feature graphic: 1024×500 PNG/JPG
-   - At least 2 phone screenshots (recommend Home feed, Notebook editor with voice panel, Calendar view, and Preview screen).
-6. **Content Rating & Target Audience:** Complete the IARC questionnaire (typically Everyone / PEGI 3).
-7. **Closed / Internal Testing:** Upload `app-release.aab` to the **Internal testing** track first to verify the Play Pre-Launch Report passes with 0 crashes before promoting to Production.
+   - Feature graphic: `play-store-assets/jorie-feature-graphic-1024x500.png` (1024×500 PNG)
+   - At least 2 phone screenshots (recommend Home feed, Notebook editor with voice panel, Calendar view, Share/Save As sheet, and optional Bible reader).
+6. **Content Rating & Target Audience:** Complete the IARC questionnaire (Everyone / PEGI 3; No ads; No user-to-user chat).
+7. **Closed / Internal Testing:** Upload the signed `app-release.aab` to the **Internal testing** track first to verify the Play Pre-Launch Report passes with 0 crashes before promoting to Production.
