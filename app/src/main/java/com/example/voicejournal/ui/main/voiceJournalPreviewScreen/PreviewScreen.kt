@@ -601,6 +601,15 @@ val state by voiceJournalPreviewViewModel.state.collectAsState()
                                     it.type == NoteBlockType.DRAWING.name
                                 }
 
+                                val previewContext = androidx.compose.ui.platform.LocalContext.current
+                                val biblePrefsRepo = remember(previewContext) {
+                                    com.example.voicejournal.bible.data.BiblePreferencesRepository(previewContext.applicationContext)
+                                }
+                                val biblePrefs by biblePrefsRepo.preferences.collectAsState(
+                                    initial = com.example.voicejournal.bible.data.BibleUserPreferences()
+                                )
+                                val bibleLinksActive = biblePrefs.bibleFeatureEnabled && biblePrefs.bibleReferenceLinksEnabled
+
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -618,10 +627,15 @@ val state by voiceJournalPreviewViewModel.state.collectAsState()
                                         readOnly = true,
                                         paperStyle = NotePaperStyle.fromId(currentNote.paperStyle),
                                         drawingBlocks = drawingBlocks,
-                                        onBibleReferenceClick = { bibleRef ->
-                                            navController.navigate(
-                                                com.example.voicejournal.bible.ui.BibleRoutes.fromReference(bibleRef)
-                                            )
+                                        bibleReferenceLinksEnabled = bibleLinksActive,
+                                        onBibleReferenceClick = if (bibleLinksActive) {
+                                            { bibleRef ->
+                                                navController.navigate(
+                                                    com.example.voicejournal.bible.ui.BibleRoutes.fromReference(bibleRef)
+                                                )
+                                            }
+                                        } else {
+                                            null
                                         }
                                     )
 

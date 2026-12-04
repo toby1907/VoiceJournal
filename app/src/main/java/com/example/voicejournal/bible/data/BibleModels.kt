@@ -115,5 +115,8 @@ data class BibleUserPreferences(
     val splitTranslationId: String = "KJV",
     val lastBookId: Int = 40,
     val lastChapter: Int = 1,
-    val fontScale: Float = 1.0f
+    val fontScale: Float = 1.0f,
+    val bibleFeatureEnabled: Boolean = false,
+    val bibleReferenceLinksEnabled: Boolean = false,
+    val hasCompletedPersonalization: Boolean = false
 )

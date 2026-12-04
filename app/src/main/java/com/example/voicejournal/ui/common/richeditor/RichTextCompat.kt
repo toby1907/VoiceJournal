@@ -203,6 +203,13 @@ internal fun applyBibleReferenceSpans(target: Spannable) {
     }
 }
 
+internal fun clearBibleReferenceSpans(target: Spannable) {
+    val existing = target.getSpans(0, target.length, BibleReferenceSpan::class.java)
+    for (span in existing) {
+        target.removeSpan(span)
+    }
+}
+
 class RichTextState {
     private data class Snapshot(
         val content: SpannableStringBuilder,
@@ -216,6 +223,33 @@ class RichTextState {
     private val redoStack = ArrayDeque<Snapshot>()
     private var isHistoryMuted = false
     var isProgrammaticChange = false
+    var bibleReferenceLinksEnabled: Boolean = true
+        internal set
+
+    fun setBibleReferenceLinksEnabled(enabled: Boolean) {
+        if (bibleReferenceLinksEnabled == enabled) return
+        bibleReferenceLinksEnabled = enabled
+        val editorText = boundEditor?.text
+        if (editorText != null) {
+            isProgrammaticChange = true
+            try {
+                if (enabled) {
+                    applyBibleReferenceSpans(editorText)
+                } else {
+                    clearBibleReferenceSpans(editorText)
+                }
+            } finally {
+                isProgrammaticChange = false
+            }
+            boundEditor?.invalidate()
+        } else {
+            if (enabled) {
+                applyBibleReferenceSpans(editable)
+            } else {
+                clearBibleReferenceSpans(editable)
+            }
+        }
+    }
 
     var annotatedString by mutableStateOf(AnnotatedString(""))
         private set
@@ -1901,7 +1935,11 @@ class RichTextState {
     ) {
         isProgrammaticChange = true
         try {
-            applyBibleReferenceSpans(content)
+            if (bibleReferenceLinksEnabled) {
+                applyBibleReferenceSpans(content)
+            } else {
+                clearBibleReferenceSpans(content)
+            }
             boundEditor?.let { editor ->
                 val current = editor.text
                 if (current != null && current !== content) {
@@ -2116,7 +2154,8 @@ fun RichTextEditor(
     onStrokeDrawn: ((pageIndex: Int, normalizedPoints: List<Pair<Float, Float>>, colorArgb: Long, strokeWidthPx: Float, alpha: Float, tool: String) -> Unit)? = null,
     onEraseStroke: ((pageIndex: Int, normalizedX: Float, normalizedY: Float, normalizedRadius: Float) -> Unit)? = null,
     onScrollChanged: ((scrollX: Int, scrollY: Int) -> Unit)? = null,
-    onBibleReferenceClick: ((BibleReference) -> Unit)? = null
+    onBibleReferenceClick: ((BibleReference) -> Unit)? = null,
+    bibleReferenceLinksEnabled: Boolean = onBibleReferenceClick != null
 ) {
     val focusManager = LocalFocusManager.current
 
@@ -2143,7 +2182,7 @@ fun RichTextEditor(
                         state.toggleChecklistAtOffset(offset)
                     }
                     onScrollListener = onScrollChanged
-                    this.onBibleReferenceClick = onBibleReferenceClick
+                    this.onBibleReferenceClick = if (bibleReferenceLinksEnabled) onBibleReferenceClick else null
                     this.paperStyle = paperStyle
                     this.drawingBlocks = drawingBlocks
                     this.drawingEnabled = drawingEnabled
@@ -2169,7 +2208,11 @@ fun RichTextEditor(
                                     val end = (insertStart + insertCount).coerceAtMost(s.length)
                                     state.applyActiveTypingStyle(s, insertStart, end)
                                 }
-                                applyBibleReferenceSpans(s)
+                                if (state.bibleReferenceLinksEnabled) {
+                                    applyBibleReferenceSpans(s)
+                                } else {
+                                    clearBibleReferenceSpans(s)
+                                }
                             }
                             state.onEditorContentChanged(s, selectionStart, selectionEnd)
                         }
@@ -2178,6 +2221,7 @@ fun RichTextEditor(
                     onSelectionChangedListener = { selStart, selEnd ->
                         state.onEditorContentChanged(text, selStart, selEnd)
                     }
+                    state.setBibleReferenceLinksEnabled(bibleReferenceLinksEnabled)
                     state.bindEditor(this)
                     this.richTextState = state
                 }
@@ -2208,7 +2252,8 @@ fun RichTextEditor(
                     state.toggleChecklistAtOffset(offset)
                 }
                 editText.onScrollListener = onScrollChanged
-                editText.onBibleReferenceClick = onBibleReferenceClick
+                state.setBibleReferenceLinksEnabled(bibleReferenceLinksEnabled)
+                editText.onBibleReferenceClick = if (bibleReferenceLinksEnabled) onBibleReferenceClick else null
                 editText.paperStyle = paperStyle
                 editText.drawingBlocks = drawingBlocks
                 editText.drawingEnabled = drawingEnabled

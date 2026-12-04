@@ -68,19 +68,24 @@ internal fun resolveBottomNavPalette(isBibleTab: Boolean): BottomNavPalette {
 }
 
 @Composable
-fun BottomNavPanel(navController2: NavHostController) {
+fun BottomNavPanel(
+    navController2: NavHostController,
+    showBibleTab: Boolean = false
+) {
     val navBackStackEntry by navController2.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: "home"
-    val isBibleTab = currentRoute == "bible"
+    val isBibleTab = showBibleTab && currentRoute == "bible"
     val palette = resolveBottomNavPalette(isBibleTab = isBibleTab)
 
-    val bottomAppItems = listOf(
-        BottomAppItem(name = "Notes", route = "home", painter = painterResource(id = R.drawable.notes_stack)),
-        BottomAppItem(name = "Favorites", route = "favourite", painter = painterResource(id = R.drawable.favorite_icon)),
-        BottomAppItem(name = "Calendar", route = "calendar", painter = painterResource(id = R.drawable.calendar_icon)),
-        BottomAppItem(name = "Media", route = "media", painter = painterResource(id = R.drawable.media_file)),
-        BottomAppItem(name = "Bible", route = "bible", imageVector = Icons.AutoMirrored.Filled.MenuBook),
-    )
+    val bottomAppItems = buildList {
+        add(BottomAppItem(name = "Notes", route = "home", painter = painterResource(id = R.drawable.notes_stack)))
+        add(BottomAppItem(name = "Favorites", route = "favourite", painter = painterResource(id = R.drawable.favorite_icon)))
+        add(BottomAppItem(name = "Calendar", route = "calendar", painter = painterResource(id = R.drawable.calendar_icon)))
+        add(BottomAppItem(name = "Media", route = "media", painter = painterResource(id = R.drawable.media_file)))
+        if (showBibleTab) {
+            add(BottomAppItem(name = "Bible", route = "bible", imageVector = Icons.AutoMirrored.Filled.MenuBook))
+        }
+    }
 
     Column(
         modifier = Modifier.testTag(if (isBibleTab) "bottom_nav_bible_theme" else "bottom_nav_default_theme")

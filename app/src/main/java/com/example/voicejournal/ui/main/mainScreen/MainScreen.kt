@@ -1,9 +1,11 @@
 package com.example.voicejournal.ui.main
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,38 +21,52 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ScaffoldState
 import androidx.compose.material.TopAppBar
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -58,6 +74,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.voicejournal.Data.model.VoiceJournal
 import com.example.voicejournal.R
+import com.example.voicejournal.bible.data.BiblePreferencesRepository
+import com.example.voicejournal.bible.data.BibleUserPreferences
 import com.example.voicejournal.bible.ui.BibleTheme
 import com.example.voicejournal.ui.main.AddVoiceNote.components.SetStatusBarContentColor
 import com.example.voicejournal.ui.main.calendar.Example8Page
@@ -66,7 +84,10 @@ import com.example.voicejournal.ui.main.mainScreen.NoteList
 import com.example.voicejournal.ui.main.mainScreen.VoiceNoteViewModel
 import com.example.voicejournal.ui.main.mainScreen.components.BottomNavPanel
 import com.example.voicejournal.ui.main.media.MediaScreen
+import com.example.voicejournal.ui.theme.JournalDialogIconBadge
+import com.example.voicejournal.ui.theme.JournalModalDefaults
 import com.example.voicejournal.ui.theme.Variables
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 @Composable
@@ -94,9 +115,26 @@ fun ContentMain(
    snackbarHostState: SnackbarHostState
 ) {
 
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val biblePrefsRepo = remember(context) { BiblePreferencesRepository(context.applicationContext) }
+    val biblePrefs by biblePrefsRepo.preferences.collectAsState(initial = BibleUserPreferences())
+    val showBibleTab = biblePrefs.bibleFeatureEnabled
+
     val navController2: NavHostController = rememberNavController()
     val subBackStackEntry by navController2.currentBackStackEntryAsState()
-    val isBibleTab = subBackStackEntry?.destination?.route == "bible"
+    val isBibleTab = showBibleTab && subBackStackEntry?.destination?.route == "bible"
+    LaunchedEffect(showBibleTab, subBackStackEntry?.destination?.route) {
+        if (!showBibleTab && subBackStackEntry?.destination?.route == "bible") {
+            navController2.navigate("home") {
+                popUpTo(navController2.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
     SetStatusBarContentColor(
         darkIcons = isBibleTab,
         navigationBarColor = if (isBibleTab) BibleTheme.BottomBarBackground else Variables.SchemesPrimaryContainer,
@@ -111,6 +149,7 @@ fun ContentMain(
         .sortedBy { it.lowercase(Locale.getDefault()) }
     var selectedFolder by remember { mutableStateOf<String?>(null) }
     var folderFilterDialogVisible by remember { mutableStateOf(false) }
+    var settingsDialogVisible by remember { mutableStateOf(false) }
     LaunchedEffect(folderOptions, selectedFolder) {
         if (!selectedFolder.isNullOrBlank() && folderOptions.none { it == selectedFolder }) {
             selectedFolder = null
@@ -150,7 +189,8 @@ fun ContentMain(
                     JournalTopAppBar(
                         navController = navController,
                         selectedFolder = selectedFolder,
-                        onFolderFilterClick = { folderFilterDialogVisible = true }
+                        onFolderFilterClick = { folderFilterDialogVisible = true },
+                        onSettingsClick = { settingsDialogVisible = true }
                     )
                 }
             },
@@ -215,7 +255,10 @@ fun ContentMain(
             },
             containerColor = Color.Transparent,
             bottomBar = {
-                BottomNavPanel(navController2)
+                BottomNavPanel(
+                    navController2 = navController2,
+                    showBibleTab = showBibleTab
+                )
             },
             snackbarHost = {
                 SnackbarHost(snackbarHostState)
@@ -344,6 +387,20 @@ fun ContentMain(
                 }
             )
         }
+
+        if (settingsDialogVisible) {
+            JorieSettingsDialog(
+                bibleFeatureEnabled = biblePrefs.bibleFeatureEnabled,
+                bibleReferenceLinksEnabled = biblePrefs.bibleReferenceLinksEnabled,
+                onToggleBibleFeature = { enabled ->
+                    scope.launch { biblePrefsRepo.setBibleFeatureEnabled(enabled) }
+                },
+                onToggleBibleLinks = { enabled ->
+                    scope.launch { biblePrefsRepo.setBibleReferenceLinksEnabled(enabled) }
+                },
+                onDismiss = { settingsDialogVisible = false }
+            )
+        }
     }
 
 }
@@ -370,7 +427,8 @@ fun NoteListScreen(
 fun JournalTopAppBar(
     navController: NavController,
     selectedFolder: String?,
-    onFolderFilterClick: () -> Unit
+    onFolderFilterClick: () -> Unit,
+    onSettingsClick: () -> Unit = {}
 ) {
     Box(
         modifier = Modifier
@@ -402,6 +460,16 @@ fun JournalTopAppBar(
                             contentDescription = "Search Icon"
                         )
                     }
+                    IconButton(
+                        onClick = onSettingsClick,
+                        modifier = Modifier.testTag("main_settings_button")
+                    ) {
+                        Icon(
+                            tint = Variables.SchemesOnPrimary,
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = "Settings"
+                        )
+                    }
                     IconButton(onClick = onFolderFilterClick) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -426,6 +494,158 @@ fun JournalTopAppBar(
             contentColor = Variables.SchemesOnPrimary,
             elevation = 0.dp
         )
+    }
+}
+
+@Composable
+fun JorieSettingsDialog(
+    bibleFeatureEnabled: Boolean,
+    bibleReferenceLinksEnabled: Boolean,
+    onToggleBibleFeature: (Boolean) -> Unit,
+    onToggleBibleLinks: (Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = JournalModalDefaults.DialogShape,
+        containerColor = JournalModalDefaults.ContainerColor,
+        titleContentColor = JournalModalDefaults.TitleColor,
+        textContentColor = JournalModalDefaults.TextColor,
+        icon = {
+            JournalDialogIconBadge(imageVector = Icons.Default.Settings)
+        },
+        title = {
+            Text(
+                text = "Journal Preferences",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    color = Variables.SchemesOnPrimaryContainer
+                )
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("jorie_settings_dialog"),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Optional Companions",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        color = Variables.SchemesPrimary
+                    )
+                )
+
+                SettingsToggleCard(
+                    icon = Icons.AutoMirrored.Filled.MenuBook,
+                    title = "Offline Bible Companion",
+                    subtitle = "Add the Bible tab with offline WEB & KJV translations.",
+                    checked = bibleFeatureEnabled,
+                    enabled = true,
+                    onCheckedChange = onToggleBibleFeature,
+                    switchTestTag = "settings_bible_tab_switch"
+                )
+
+                SettingsToggleCard(
+                    icon = Icons.Default.Link,
+                    title = "Auto-link Scripture in Notes",
+                    subtitle = if (bibleFeatureEnabled) {
+                        "Underline & open references like John 3:16 while writing."
+                    } else {
+                        "Enable Offline Bible Companion above to auto-link references."
+                    },
+                    checked = bibleFeatureEnabled && bibleReferenceLinksEnabled,
+                    enabled = bibleFeatureEnabled,
+                    onCheckedChange = onToggleBibleLinks,
+                    switchTestTag = "settings_bible_links_switch"
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(12.dp),
+                colors = JournalModalDefaults.primaryButtonColors(),
+                modifier = Modifier.testTag("settings_done_button")
+            ) {
+                Text("Done")
+            }
+        }
+    )
+}
+
+@Composable
+private fun SettingsToggleCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    switchTestTag: String
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (checked && enabled) JournalModalDefaults.ActiveCardColor else JournalModalDefaults.SoftCardColor,
+        border = BorderStroke(
+            width = if (checked && enabled) 1.25.dp else 1.dp,
+            color = if (checked && enabled) Variables.SchemesPrimary else JournalModalDefaults.SubtleBorderColor
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.6f)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Variables.SchemesPrimaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Variables.SchemesPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        color = Variables.SchemesOnPrimaryContainer
+                    )
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = Variables.SchemesOnSurfaceVariant
+                    )
+                )
+            }
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                enabled = enabled,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Variables.SchemesOnPrimary,
+                    checkedTrackColor = Variables.SchemesPrimary,
+                    uncheckedThumbColor = Variables.SchemesOnSurfaceVariant,
+                    uncheckedTrackColor = Variables.SchemesSurface
+                ),
+                modifier = Modifier.testTag(switchTestTag)
+            )
+        }
     }
 }
 

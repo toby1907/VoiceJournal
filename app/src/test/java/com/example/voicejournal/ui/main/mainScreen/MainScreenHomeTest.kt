@@ -1,6 +1,8 @@
 package com.example.voicejournal.ui.main.mainScreen
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -235,7 +237,10 @@ class MainScreenHomeTest {
                         composable("media") {}
                         composable("bible") {}
                     }
-                    com.example.voicejournal.ui.main.mainScreen.components.BottomNavPanel(navController)
+                    com.example.voicejournal.ui.main.mainScreen.components.BottomNavPanel(
+                        navController2 = navController,
+                        showBibleTab = true
+                    )
                 }
             }
         }
@@ -258,5 +263,137 @@ class MainScreenHomeTest {
         // Click Notes -> reverts back to default theme
         composeRule.onNodeWithText("Notes").performClick()
         composeRule.onNodeWithTag("bottom_nav_default_theme").assertIsDisplayed()
+    }
+
+    @Test
+    fun bottomNavPanel_defaultsToFourCoreTabs_hidingBibleUntilOptedIn() {
+        composeRule.setContent {
+            MaterialTheme {
+                val navController = rememberNavController()
+                androidx.compose.foundation.layout.Column {
+                    NavHost(
+                        navController = navController,
+                        startDestination = "home"
+                    ) {
+                        composable("home") {}
+                        composable("favourite") {}
+                        composable("calendar") {}
+                        composable("media") {}
+                    }
+                    com.example.voicejournal.ui.main.mainScreen.components.BottomNavPanel(navController)
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Notes").assertIsDisplayed()
+        composeRule.onNodeWithText("Favorites").assertIsDisplayed()
+        composeRule.onNodeWithText("Calendar").assertIsDisplayed()
+        composeRule.onNodeWithText("Media").assertIsDisplayed()
+        composeRule.onNodeWithText("Bible").assertDoesNotExist()
+    }
+
+    @Test
+    fun personalizeJorieScreen_defaultsBibleOff_andSupportsOptInToggle() {
+        var resultDefault: Boolean? = null
+        var resultOptIn: Boolean? = null
+        var step by androidx.compose.runtime.mutableStateOf(0)
+
+        composeRule.setContent {
+            MaterialTheme {
+                if (step == 0) {
+                    com.example.voicejournal.PersonalizeJorieScreen(
+                        onContinue = {
+                            resultDefault = it
+                            step = 1
+                        }
+                    )
+                } else {
+                    com.example.voicejournal.PersonalizeJorieScreen(
+                        onContinue = { resultOptIn = it }
+                    )
+                }
+            }
+        }
+
+        // First render: tap Start Journaling directly -> Bible companion remains OFF
+        composeRule.onNodeWithTag("personalize_jorie_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding_start_button").performClick()
+        assertEquals(false, resultDefault)
+
+        // Second render: opt-in by toggling Offline Bible Companion ON -> returns true
+        composeRule.onNodeWithTag("onboarding_bible_toggle").performClick()
+        composeRule.onNodeWithTag("onboarding_start_button").performClick()
+        assertEquals(true, resultOptIn)
+    }
+
+    @Test
+    fun jorieSettingsDialog_allowsEnablingBibleCompanionAndTogglingScriptureLinksIndependently() {
+        var bibleEnabled by androidx.compose.runtime.mutableStateOf(false)
+        var linksEnabled by androidx.compose.runtime.mutableStateOf(false)
+        var dismissed = false
+
+        composeRule.setContent {
+            MaterialTheme {
+                com.example.voicejournal.ui.main.JorieSettingsDialog(
+                    bibleFeatureEnabled = bibleEnabled,
+                    bibleReferenceLinksEnabled = linksEnabled,
+                    onToggleBibleFeature = { enabled ->
+                        bibleEnabled = enabled
+                        linksEnabled = enabled
+                    },
+                    onToggleBibleLinks = { linksEnabled = it },
+                    onDismiss = { dismissed = true }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("jorie_settings_dialog").assertIsDisplayed()
+        // Turning Bible Companion ON enables both Bible tab and auto-links
+        composeRule.onNodeWithTag("settings_bible_tab_switch").performClick()
+        assertTrue(bibleEnabled)
+        assertTrue(linksEnabled)
+
+        // User can independently disable auto-links while keeping the Bible tab ON
+        composeRule.onNodeWithTag("settings_bible_links_switch").performClick()
+        assertTrue(bibleEnabled)
+        assertEquals(false, linksEnabled)
+
+        composeRule.onNodeWithTag("settings_done_button").performClick()
+        assertTrue(dismissed)
+    }
+
+    @Test
+    fun richTextState_disablingBibleLinks_preventsAndClearsScriptureSpans() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val editText = com.example.voicejournal.ui.common.richeditor.RichEditText(context)
+        val state = com.example.voicejournal.ui.common.richeditor.RichTextState()
+        state.setBibleReferenceLinksEnabled(false)
+        state.bindEditor(editText)
+        state.setHtml("<p>Check Job 2:30 and John 3:16</p>")
+
+        val spansWhenOff = editText.text!!.getSpans(
+            0,
+            editText.text!!.length,
+            com.example.voicejournal.ui.common.richeditor.BibleReferenceSpan::class.java
+        )
+        assertEquals(0, spansWhenOff.size)
+
+        // Opting in immediately spans scripture references
+        state.setBibleReferenceLinksEnabled(true)
+        val spansWhenOn = editText.text!!.getSpans(
+            0,
+            editText.text!!.length,
+            com.example.voicejournal.ui.common.richeditor.BibleReferenceSpan::class.java
+        )
+        assertEquals(2, spansWhenOn.size)
+
+        // Turning back off immediately strips them
+        state.setBibleReferenceLinksEnabled(false)
+        val spansAfterDisable = editText.text!!.getSpans(
+            0,
+            editText.text!!.length,
+            com.example.voicejournal.ui.common.richeditor.BibleReferenceSpan::class.java
+        )
+        assertEquals(0, spansAfterDisable.size)
     }
 }

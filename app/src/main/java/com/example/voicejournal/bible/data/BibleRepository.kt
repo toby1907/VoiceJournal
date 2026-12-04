@@ -137,6 +137,18 @@ class BibleRepository(
         prefsRepo.setFontScale(scale)
     }
 
+    suspend fun setBibleFeatureEnabled(enabled: Boolean) {
+        prefsRepo.setBibleFeatureEnabled(enabled)
+    }
+
+    suspend fun setBibleReferenceLinksEnabled(enabled: Boolean) {
+        prefsRepo.setBibleReferenceLinksEnabled(enabled)
+    }
+
+    suspend fun completePersonalization(enableBible: Boolean) {
+        prefsRepo.completePersonalization(enableBible)
+    }
+
     suspend fun getOfflineStorageBytes(): Long = offlineDb.getStorageSizeBytes()
 
     private fun BibleBookmarkEntity.toDomain(): BibleBookmark = BibleBookmark(

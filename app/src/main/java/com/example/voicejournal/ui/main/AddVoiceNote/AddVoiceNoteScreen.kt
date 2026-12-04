@@ -1375,6 +1375,13 @@ fun AddVoiceNoteScreen(
                         val editorFocusManager = LocalFocusManager.current
                         val editorKeyboardController = LocalSoftwareKeyboardController.current
                         val editorHostView = LocalView.current
+                        val biblePrefsRepo = remember(editorHostView.context) {
+                            com.example.voicejournal.bible.data.BiblePreferencesRepository(editorHostView.context.applicationContext)
+                        }
+                        val biblePrefs by biblePrefsRepo.preferences.collectAsState(
+                            initial = com.example.voicejournal.bible.data.BibleUserPreferences()
+                        )
+                        val bibleLinksActive = biblePrefs.bibleFeatureEnabled && biblePrefs.bibleReferenceLinksEnabled
 
 
 
@@ -1454,15 +1461,21 @@ fun AddVoiceNoteScreen(
 
                             },
 
-                            onBibleReferenceClick = { bibleRef ->
-                                editorFocusManager.clearFocus(force = true)
-                                editorKeyboardController?.hide()
-                                val imm = editorHostView.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-                                imm?.hideSoftInputFromWindow(editorHostView.windowToken, 0)
-                                addVoiceNoteViewModel.saveEditorDraftHtml(state.toHtml())
-                                navController.navigate(
-                                    com.example.voicejournal.bible.ui.BibleRoutes.fromReference(bibleRef)
-                                )
+                            bibleReferenceLinksEnabled = bibleLinksActive,
+
+                            onBibleReferenceClick = if (bibleLinksActive) {
+                                { bibleRef ->
+                                    editorFocusManager.clearFocus(force = true)
+                                    editorKeyboardController?.hide()
+                                    val imm = editorHostView.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                                    imm?.hideSoftInputFromWindow(editorHostView.windowToken, 0)
+                                    addVoiceNoteViewModel.saveEditorDraftHtml(state.toHtml())
+                                    navController.navigate(
+                                        com.example.voicejournal.bible.ui.BibleRoutes.fromReference(bibleRef)
+                                    )
+                                }
+                            } else {
+                                null
                             }
 
                         )

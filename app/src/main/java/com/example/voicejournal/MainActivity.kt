@@ -27,7 +27,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -41,9 +44,12 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,16 +60,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.voicejournal.bible.data.BiblePreferencesRepository
+import com.example.voicejournal.bible.data.BibleUserPreferences
 import com.example.voicejournal.ui.MyAppNavHost
 import com.example.voicejournal.ui.main.AddVoiceNote.components.SetStatusBarContentColor
 import com.example.voicejournal.ui.main.snackbar.ObserveAsEvents
 import com.example.voicejournal.ui.main.snackbar.SnackbarController
+import com.example.voicejournal.ui.theme.JournalModalDefaults
 import com.example.voicejournal.ui.theme.Variables
 import com.example.voicejournal.ui.theme.VoiceJournalTheme
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
@@ -140,27 +150,52 @@ class MainActivity : ComponentActivity() {
                 val multiplePermissionsState = rememberMultiplePermissionsState(permissionsList)
                 var permissionsSkipped by rememberSaveable { mutableStateOf(false) }
 
-                if (multiplePermissionsState.allPermissionsGranted || permissionsSkipped) {
-                    Scaffold(
-                        snackbarHost = {
-                            SnackbarHost(hostState = snackbarHostState)
-                        },
-                        contentWindowInsets = WindowInsets.navigationBars,
-                        modifier = Modifier.fillMaxSize()
-                    ) { innerPadding ->
-                        MyAppNavHost(
-                            Modifier.padding(bottom = innerPadding.calculateBottomPadding()),
+                val biblePrefsRepo = remember { BiblePreferencesRepository(applicationContext) }
+                val biblePrefs: BibleUserPreferences? by biblePrefsRepo.preferences.collectAsState(initial = null)
+
+                when {
+                    !multiplePermissionsState.allPermissionsGranted && !permissionsSkipped -> {
+                        PermissionsOnboardingScreen(
+                            onGrantPermissions = {
+                                multiplePermissionsState.launchMultiplePermissionRequest()
+                            },
+                            onContinueWithoutPermissions = {
+                                permissionsSkipped = true
+                            }
                         )
                     }
-                } else {
-                    PermissionsOnboardingScreen(
-                        onGrantPermissions = {
-                            multiplePermissionsState.launchMultiplePermissionRequest()
-                        },
-                        onContinueWithoutPermissions = {
-                            permissionsSkipped = true
+
+                    biblePrefs == null -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Variables.SchemesSurface)
+                        )
+                    }
+
+                    biblePrefs?.hasCompletedPersonalization == false -> {
+                        PersonalizeJorieScreen(
+                            onContinue = { enableBible ->
+                                scope.launch {
+                                    biblePrefsRepo.completePersonalization(enableBible = enableBible)
+                                }
+                            }
+                        )
+                    }
+
+                    else -> {
+                        Scaffold(
+                            snackbarHost = {
+                                SnackbarHost(hostState = snackbarHostState)
+                            },
+                            contentWindowInsets = WindowInsets.navigationBars,
+                            modifier = Modifier.fillMaxSize()
+                        ) { innerPadding ->
+                            MyAppNavHost(
+                                Modifier.padding(bottom = innerPadding.calculateBottomPadding()),
+                            )
                         }
-                    )
+                    }
                 }
             }
         }
@@ -324,6 +359,218 @@ private fun PermissionBenefitRow(
                     color = Variables.SchemesOnSurfaceVariant
                 )
             )
+        }
+    }
+}
+
+@Composable
+internal fun PersonalizeJorieScreen(
+    onContinue: (enableBibleCompanion: Boolean) -> Unit
+) {
+    SetStatusBarContentColor(true)
+    var enableBibleCompanion by rememberSaveable { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Variables.SchemesSurface)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(24.dp)
+            .testTag("personalize_jorie_screen"),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(28.dp),
+            color = Variables.SchemesSurface,
+            border = BorderStroke(1.dp, Variables.SchemesPrimaryContainer)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(Variables.SchemesPrimary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.GraphicEq,
+                        contentDescription = null,
+                        tint = Variables.SchemesOnPrimary,
+                        modifier = Modifier.size(34.dp)
+                    )
+                }
+
+                Text(
+                    text = "Personalize Jorie",
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = Variables.SchemesOnPrimaryContainer
+                    ),
+                    textAlign = TextAlign.Center
+                )
+
+                Text(
+                    text = "Choose how you’d like to use your journal. You can change optional features anytime in Settings.",
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = Variables.SchemesOnSurfaceVariant
+                    ),
+                    textAlign = TextAlign.Center
+                )
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // Core journaling feature (always included)
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Variables.SchemesPrimaryContainer.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, JournalModalDefaults.SubtleBorderColor),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(Variables.SchemesPrimaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.EditNote,
+                                    contentDescription = null,
+                                    tint = Variables.SchemesPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Voice & Rich-Text Journal",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Variables.SchemesOnPrimaryContainer
+                                    )
+                                )
+                                Text(
+                                    text = "Private notes, voice memos, photos, calendar & locks.",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = Variables.SchemesOnSurfaceVariant
+                                    )
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = "Included",
+                                tint = Variables.SchemesPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    // Optional Offline Bible Companion (OFF by default — opt-in)
+                    Surface(
+                        onClick = { enableBibleCompanion = !enableBibleCompanion },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (enableBibleCompanion) {
+                            JournalModalDefaults.ActiveCardColor
+                        } else {
+                            JournalModalDefaults.SoftCardColor
+                        },
+                        border = BorderStroke(
+                            width = if (enableBibleCompanion) 1.25.dp else 1.dp,
+                            color = if (enableBibleCompanion) {
+                                Variables.SchemesPrimary
+                            } else {
+                                JournalModalDefaults.SubtleBorderColor
+                            }
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(Variables.SchemesPrimaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                    contentDescription = null,
+                                    tint = Variables.SchemesPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Offline Bible Companion",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Variables.SchemesOnPrimaryContainer
+                                    )
+                                )
+                                Text(
+                                    text = "Optional Bible tab (WEB & KJV) & scripture links in notes.",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = Variables.SchemesOnSurfaceVariant
+                                    )
+                                )
+                            }
+                            Switch(
+                                checked = enableBibleCompanion,
+                                onCheckedChange = { enableBibleCompanion = it },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Variables.SchemesOnPrimary,
+                                    checkedTrackColor = Variables.SchemesPrimary,
+                                    uncheckedThumbColor = Variables.SchemesOnSurfaceVariant,
+                                    uncheckedTrackColor = Variables.SchemesSurface
+                                ),
+                                modifier = Modifier.testTag("onboarding_bible_toggle")
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Button(
+                    onClick = { onContinue(enableBibleCompanion) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("onboarding_start_button"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Variables.SchemesPrimary,
+                        contentColor = Variables.SchemesOnPrimary
+                    )
+                ) {
+                    Text(
+                        text = "Start Journaling",
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                }
+            }
         }
     }
 }
