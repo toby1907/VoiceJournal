@@ -27,7 +27,7 @@ android {
 
     defaultConfig {
         applicationId "com.toby1907.jorie"
-        minSdk 21
+        minSdk 24
         targetSdk 35
         versionCode (project.findProperty("versionCode")?.toString()?.toIntOrNull() ?: 1)
         versionName (project.findProperty("versionName")?.toString() ?: "1.0.0")
