@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -86,27 +85,15 @@ val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = USE
 
 /**
  * Computes the minimal set of runtime permissions valid for [sdkInt].
- * Avoids requesting WRITE_EXTERNAL_STORAGE on Android 10+ (API 29+) and removes unused READ_MEDIA_AUDIO.
+ * Jorie uses the Android System Photo Picker for attaching existing photos and app-private
+ * storage for saving captured photos, so no photo-library or external storage permissions
+ * are required on any supported Android version.
  */
 internal fun requiredRuntimePermissionsForSdk(sdkInt: Int): List<String> {
-    return when {
-        sdkInt >= Build.VERSION_CODES.TIRAMISU -> listOf(
-            Manifest.permission.RECORD_AUDIO,
-            Manifest.permission.CAMERA,
-            Manifest.permission.READ_MEDIA_IMAGES,
-        )
-        sdkInt >= Build.VERSION_CODES.Q -> listOf(
-            Manifest.permission.RECORD_AUDIO,
-            Manifest.permission.CAMERA,
-            Manifest.permission.READ_EXTERNAL_STORAGE,
-        )
-        else -> listOf(
-            Manifest.permission.RECORD_AUDIO,
-            Manifest.permission.CAMERA,
-            Manifest.permission.READ_EXTERNAL_STORAGE,
-            Manifest.permission.WRITE_EXTERNAL_STORAGE,
-        )
-    }
+    return listOf(
+        Manifest.permission.RECORD_AUDIO,
+        Manifest.permission.CAMERA,
+    )
 }
 
 @AndroidEntryPoint
@@ -255,7 +242,7 @@ private fun PermissionsOnboardingScreen(
                 )
 
                 Text(
-                    text = "Allow optional access below to record voice notes and attach photos to your private journal. Your entries stay on your device.",
+                    text = "Allow optional access below to record voice notes and take photos directly inside your private journal. Your entries stay on your device.",
                     style = MaterialTheme.typography.bodyMedium.copy(
                         color = Variables.SchemesOnSurfaceVariant
                     ),
@@ -270,11 +257,6 @@ private fun PermissionsOnboardingScreen(
                         icon = Icons.Default.Mic,
                         title = "Microphone",
                         description = "Record voice memos right inside your journal entries."
-                    )
-                    PermissionBenefitRow(
-                        icon = Icons.Default.PhotoLibrary,
-                        title = "Photos",
-                        description = "Attach favorite memories from your photo library."
                     )
                     PermissionBenefitRow(
                         icon = Icons.Default.CameraAlt,
