@@ -4,7 +4,7 @@ This checklist covers generating your upload keystore, building a signed Android
 
 ## 1. Release Configuration Summary
 - **Application ID:** `com.toby1907.jorie`
-- **Target / Compile SDK:** Android 15 (API 35)
+- **Target / Compile SDK:** Android 16 (API 36)
 - **Min SDK:** Android 7.0 (API 24)
 - **Version:** `1.0.0` (`versionCode = 1`, overrideable via `-PversionCode=2 -PversionName=1.0.1`)
 - **R8 Code Minification & Resource Shrinking:** Enabled in `release` (`app/proguard-rules.pro`)
