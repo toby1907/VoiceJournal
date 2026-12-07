@@ -18,7 +18,11 @@ import androidx.activity.compose.BackHandler
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import com.toby1907.jorie.core.media.JournalMediaStorage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 import androidx.compose.animation.Animatable
 import androidx.compose.animation.AnimatedVisibility
@@ -342,6 +346,21 @@ fun AddVoiceNoteScreen(
 
 
     val context = LocalContext.current
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia()
+    ) { pickedUris ->
+        if (pickedUris.isNotEmpty()) {
+            scope.launch {
+                val persistedUris = withContext(Dispatchers.IO) {
+                    JournalMediaStorage.persistPickedUris(context, pickedUris)
+                }
+                if (persistedUris.isNotEmpty()) {
+                    addVoiceNoteViewModel.saveSelectedUris(persistedUris)
+                }
+            }
+        }
+    }
 
 
 
@@ -1818,8 +1837,8 @@ fun AddVoiceNoteScreen(
 
                 onImageClick = {
                     openBottomSheet = false
-                    navController.navigate(
-                        "gallery?noteId=${note.voiceJournal?.id ?: -1}&noteColor=${noteColor}&note="
+                    photoPickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                     )
                 },
 
