@@ -60,7 +60,6 @@ fun BottomSheet(
     windowInsets: WindowInsets,
     onClick: () -> DisposableHandle,
     onImageClick: () -> Unit,
-    showFileChooser: () -> Unit,
     onCameraClick: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -88,13 +87,8 @@ fun BottomSheet(
             val options = listOf(
                 Triple(
                     R.drawable.image_icon,
-                    "Select From Gallery" to "Choose photos from your library",
+                    "Choose Photos" to "Select one or more photos from your library",
                     Variables.SchemesPrimary
-                ),
-                Triple(
-                    R.drawable.media_file,
-                    "Select From File" to "Browse device folders for images",
-                    Variables.SchemesSecondary
                 ),
                 Triple(
                     R.drawable.photo_camera,
@@ -112,8 +106,7 @@ fun BottomSheet(
                         .clickable {
                             when (index) {
                                 0 -> onImageClick()
-                                1 -> showFileChooser()
-                                2 -> {
+                                1 -> {
                                     onCameraClick()
                                     onClick()
                                 }

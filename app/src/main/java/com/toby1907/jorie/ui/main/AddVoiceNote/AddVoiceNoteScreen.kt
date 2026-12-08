@@ -190,8 +190,6 @@ import com.toby1907.jorie.ui.main.AddVoiceNote.components.DrawingToolbar
 
 import com.toby1907.jorie.ui.main.AddVoiceNote.components.EditScreenTopAppBar
 
-import com.toby1907.jorie.ui.main.AddVoiceNote.components.FileChooser
-
 import com.toby1907.jorie.ui.main.AddVoiceNote.components.ImageBottomSheet
 
 import com.toby1907.jorie.ui.main.AddVoiceNote.components.MoreOptionsBottomSheet
@@ -760,30 +758,6 @@ fun AddVoiceNoteScreen(
             )
         )
     }
-
-    var fileChooserState by rememberSaveable {
-
-        mutableStateOf(false)
-
-    }
-
-
-
-    fun showFileChooser() {
-
-        fileChooserState = true
-
-    }
-
-
-
-    fun hideFileChooser() {
-
-        fileChooserState = false
-
-    }
-
-
 
     val skipPartiallyExpanded by remember { mutableStateOf(false) }
 
@@ -1842,12 +1816,6 @@ fun AddVoiceNoteScreen(
                     )
                 },
 
-                showFileChooser = {
-
-                    showFileChooser()
-
-                },
-
                 onCameraClick = {
 
                     navController.navigate("camera")
@@ -2152,33 +2120,7 @@ fun AddVoiceNoteScreen(
 
         }
 
-        if (fileChooserState) {
-
-
-
-            FileChooser(
-
-                onOk = {
-
-                    hideFileChooser()
-
-                    openBottomSheet = false
-
-                },
-
-                saveSelectedUris = addVoiceNoteViewModel::saveSelectedUris,
-
-                fileChooserState = fileChooserState
-
-            )
-
-        }
-
-
-
     }
-
-
 
 }
 
